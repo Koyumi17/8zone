@@ -1,0 +1,174 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase';
+import { useAuth } from '@/lib/AuthContext';
+import { useSiteConfig } from '@/lib/useSiteConfig';
+
+const PRIVACY_OPTIONS = [
+  { value: 'public', label: '公开' }, { value: 'key_protected', label: '密钥解锁' },
+  { value: 'self_only', label: '仅自己可见' }, { value: 'restricted', label: '指定可见范围' },
+];
+
+type Tag = { id: number; name: string; is_admin_only: boolean };
+
+export default function EditPostPage() {
+  const params = useParams(); const router = useRouter(); const supabase = createClient();
+  const { user, profile } = useAuth();
+  const { webmasterUsername } = useSiteConfig();
+  const isWebmaster = profile?.role === 'admin' && profile?.username === webmasterUsername;
+  const isAdmin = profile?.role === 'admin';
+
+  const [title, setTitle] = useState(''); const [content, setContent] = useState('');
+  const [privacyType, setPrivacyType] = useState('public');
+  const [accessKey, setAccessKey] = useState(''); const [visibleTo, setVisibleTo] = useState<string[]>([]);
+  const [reviewerId, setReviewerId] = useState('');
+  const [reviewers, setReviewers] = useState<{ id: string; username: string }[]>([]);
+  const [allUsers, setAllUsers] = useState<{ id: string; username: string }[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]); const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const [tagRequestName, setTagRequestName] = useState(''); const [tagRequestMsg, setTagRequestMsg] = useState('');
+  const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const postId = params.id as string;
+
+  useEffect(() => {
+    const fetchAll = async () => {
+      const [postRes, profilesRes, revsRes, tagsRes] = await Promise.all([
+        supabase.from('forum_posts').select('*').eq('id', postId).single(),
+        supabase.from('profiles').select('id, username').order('username'),
+        supabase.from('profiles').select('id, username').in('role', ['admin', 'moderator']),
+        supabase.from('tags').select('*').order('name'),
+      ]);
+      const { data, error } = postRes;
+      if (error || !data) { alert('帖子不存在'); router.push('/profile/works'); return; }
+      if (data.author_id !== user?.id) { alert('无权编辑此帖子'); router.push('/profile/works'); return; }
+      setTitle(data.title); setContent(data.content);
+      setPrivacyType(data.privacy_type || 'public'); setAccessKey(data.access_key || '');
+      setVisibleTo(data.visible_to || []); setReviewerId(data.reviewer_id || '');
+      setAllUsers(profilesRes.data || []);
+      const revs = revsRes.data || [];
+      const isWM = profile?.role === 'admin' && profile?.username === webmasterUsername;
+      setReviewers(isWM ? revs : revs.filter(r => r.id !== user?.id));
+      setTags(tagsRes.data || []);
+
+      // 获取已有标签
+      const { data: pt } = await supabase.from('post_tags').select('tag_id').eq('post_id', postId);
+      setSelectedTags((pt || []).map(r => r.tag_id));
+      setLoading(false);
+    };
+    fetchAll();
+  }, [postId, supabase, router, user, profile, webmasterUsername]);
+
+  const handleSave = async () => {
+    if (!title.trim() || !content.trim()) { alert('标题和内容不能为空'); return; }
+    setSaving(true);
+    const finalKey = privacyType === 'key_protected' ? accessKey.trim() : null;
+    const finalVisible = privacyType === 'restricted' ? visibleTo : null;
+    const { error } = await supabase.from('forum_posts').update({
+      title, content, privacy_type: privacyType,
+      access_key: finalKey, visible_to: finalVisible,
+      reviewer_id: reviewerId || null, status: 'pending',
+    }).eq('id', postId);
+    if (error) { setSaveMessage('保存失败：' + error.message); setSaving(false); return; }
+
+    // 更新标签
+    await supabase.from('post_tags').delete().eq('post_id', postId);
+    if (selectedTags.length > 0) {
+      await supabase.from('post_tags').insert(selectedTags.map(tagId => ({ post_id: postId, tag_id: tagId })));
+    }
+    setSaveMessage('保存成功，已重新提交审核');
+    setTimeout(() => router.push('/profile/works'), 800);
+  };
+
+  const toggleTag = (tagId: number) => {
+    setSelectedTags(prev => prev.includes(tagId) ? prev.filter(id => id !== tagId) : [...prev, tagId]);
+  };
+
+  const requestTag = async () => {
+    const name = tagRequestName.trim();
+    if (!name || !user) return;
+    if (!window.confirm(`确定请求添加标签 #${name} 吗？`)) return;
+    const { error: reqError } = await supabase.from('tag_requests').insert({ name, requested_by: user.id });
+    if (reqError) { setTagRequestMsg('该标签已存在或已请求'); return; }
+    setTagRequestName(''); setTagRequestMsg('标签请求已提交');
+  };
+
+  const toggleUser = (userId: string) => {
+    setVisibleTo(prev => prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]);
+  };
+
+  if (loading) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p>;
+
+  return (
+    <div className="max-w-2xl mx-auto px-6 py-24">
+      <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
+      <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>编辑帖子</h1>
+
+      <div className="space-y-6">
+        <div><label className="block text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>标题</label>
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-4 py-3 text-[20px] transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="标题" />
+        </div>
+        <div><label className="block text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>内容</label>
+          <textarea value={content} onChange={(e) => setContent(e.target.value)} className="w-full px-4 py-3 text-[20px] resize-none transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="内容（不超过10000字）" rows={10} maxLength={10000} />
+        </div>
+
+        {/* 标签 */}
+        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>标签（已选 {selectedTags.length}）</label>
+          <div className="flex flex-wrap gap-1.5 mb-3">
+            {tags.map(tag => {
+              const disabled = tag.is_admin_only && !isAdmin;
+              return (
+                <button type="button" key={tag.id} onClick={() => !disabled && toggleTag(tag.id)} disabled={disabled}
+                  className="px-2.5 py-1 text-[20px] transition-colors duration-200"
+                  style={{
+                    background: selectedTags.includes(tag.id) ? 'var(--color-accent)' : 'var(--color-canvas)',
+                    color: selectedTags.includes(tag.id) ? 'white' : tag.is_admin_only ? 'var(--color-error)' : 'var(--color-body)',
+                    border: `1px solid ${tag.is_admin_only ? 'var(--color-error)' : 'var(--color-hairline)'}`,
+                    opacity: disabled ? 0.4 : 1, cursor: disabled ? 'not-allowed' : 'pointer',
+                  }}
+                >#{tag.name}</button>
+              );
+            })}
+          </div>
+          <div className="flex gap-2 pt-2" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+            <input type="text" value={tagRequestName} onChange={(e) => setTagRequestName(e.target.value)} className="flex-1 px-3 py-1.5 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="请求新标签..." />
+            <button type="button" onClick={requestTag} disabled={!tagRequestName.trim()} className="px-3 py-1.5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-muted)' }}>请求</button>
+          </div>
+          {tagRequestMsg && <p className="text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
+        </div>
+
+        {/* 私密设置 */}
+        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>私密设置</label>
+          <select value={privacyType} onChange={(e) => setPrivacyType(e.target.value)} className="w-full px-4 py-2 text-[20px] mb-3" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
+            {PRIVACY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          {privacyType === 'key_protected' && (
+            <div className="mt-2"><label className="block text-[20px] mb-1" style={{ color: 'var(--color-body)' }}>访问密钥</label>
+              <input type="text" value={accessKey} onChange={(e) => setAccessKey(e.target.value)} className="w-full px-3 py-2 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="设置密钥" />
+            </div>
+          )}
+          {privacyType === 'restricted' && (
+            <div className="mt-2"><label className="block text-[20px] mb-2" style={{ color: 'var(--color-body)' }}>选择可见成员（已选 {visibleTo.length} 人）</label>
+              <div className="max-h-48 overflow-y-auto space-y-1 p-2" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+                {allUsers.filter(u => u.id !== user?.id).map(u => (
+                  <label key={u.id} className="flex items-center gap-2 py-1 px-2 cursor-pointer text-[20px]" style={{ color: 'var(--color-ink)' }}>
+                    <input type="checkbox" checked={visibleTo.includes(u.id)} onChange={() => toggleUser(u.id)} className="w-4 h-4" />{u.username}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {saveMessage && <p className="text-[20px]" style={{ color: saveMessage.includes('失败') ? 'var(--color-error)' : 'var(--color-accent)' }}>{saveMessage}</p>}
+        <div className="flex gap-3 pt-2">
+          <button onClick={handleSave} disabled={saving} className="inline-flex items-center justify-center h-10 px-5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{saving ? '保存中...' : '保存修改'}</button>
+          <button onClick={() => router.back()} className="inline-flex items-center justify-center h-10 px-5 text-[20px] font-medium transition-colors duration-200" style={{ color: 'var(--color-ink)', border: '1px solid var(--color-hairline)' }}>取消</button>
+        </div>
+      </div>
+    </div>
+  );
+}

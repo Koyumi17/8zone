@@ -1,0 +1,141 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase';
+import { useAuth } from '@/lib/AuthContext';
+import { sendNotification } from '@/lib/notifications';
+import FileList from '@/components/FileList';
+
+type FileRecord = {
+  id: number;
+  file_name: string;
+  file_url: string;
+  created_at: string;
+  uploaded_by?: string;
+  uploader_name?: string;
+  status?: string;
+};
+
+export default function AdminDownloadsPage() {
+  const [file, setFile] = useState<File | null>(null); const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [error, setError] = useState(''); const [success, setSuccess] = useState('');
+  const [pendingCount, setPendingCount] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const { user, profile } = useAuth(); const isAdmin = profile?.role === 'admin';
+  const router = useRouter(); const supabase = createClient();
+
+  useEffect(() => {
+    if (!user) { router.push('/auth'); return; }
+    if (!isAdmin) { router.push('/'); return; }
+  }, [user, isAdmin, router]);
+
+  if (!user || !isAdmin) return null;
+
+  const FORBIDDEN_VIDEO = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'm4v', '3gp'];
+  const FORBIDDEN_ARCHIVE = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab', 'arj'];
+
+  // 获取待审核数量
+  useEffect(() => {
+    supabase.from('downloads').select('id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setPendingCount(count || 0));
+  }, []);
+
+  const handleUpload = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!file) { setError('请选择一个文件'); return; }
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (FORBIDDEN_VIDEO.includes(ext)) { setError('禁止上传视频文件'); return; }
+    if (FORBIDDEN_ARCHIVE.includes(ext)) { setError('禁止上传压缩包文件（安全风险）'); return; }
+    const imgExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
+    if (imgExts.includes(ext) && file.size > 100 * 1024 * 1024) { setError('图片文件不得超过 100MB'); return; }
+    setUploading(true); setError(''); setSuccess('');
+    const fileExt = file.name.split('.').pop(); const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+    const filePath = `public/${fileName}`;
+    const { error: uploadError } = await supabase.storage.from('downloads').upload(filePath, file);
+    if (uploadError) { setError(`上传失败: ${uploadError.message}`); setUploading(false); return; }
+    const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
+    // 管理员上传直接通过
+    const { error: dbError } = await supabase.from('downloads').insert({ file_name: file.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved' });
+    if (dbError) setError(`数据库写入失败: ${dbError.message}`);
+    else { setSuccess('文件上传成功！'); setFile(null); const fi = document.getElementById('fileInput') as HTMLInputElement; if (fi) fi.value = ''; setRefreshKey(k => k + 1); }
+    setUploading(false);
+  };
+
+  const getToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };
+
+  const handleApprove = async (file: FileRecord) => {
+    const { error } = await supabase.from('downloads').update({ status: 'approved' }).eq('id', file.id);
+    if (error) return;
+    setPendingCount(c => c - 1);
+    if (file.uploaded_by) {
+      const token = await getToken();
+      await sendNotification({
+        recipient_id: file.uploaded_by, type: 'file_approved',
+        title: '文件审核通过', content: `你上传的文件《${file.file_name}》已通过审核`, link: '/downloads',
+      }, token);
+    }
+    setRefreshKey(k => k + 1);
+  };
+
+  const handleReject = async (file: FileRecord) => {
+    if (!window.confirm(`确定拒绝文件《${file.file_name}》吗？`)) return;
+    const { error } = await supabase.from('downloads').update({ status: 'rejected' }).eq('id', file.id);
+    if (error) return;
+    setPendingCount(c => c - 1);
+    if (file.uploaded_by) {
+      const token = await getToken();
+      await sendNotification({
+        recipient_id: file.uploaded_by, type: 'file_rejected',
+        title: '文件未通过审核', content: `你上传的文件《${file.file_name}》未通过审核，请修改后重试`, link: '/downloads',
+      }, token);
+    }
+    setRefreshKey(k => k + 1);
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto px-6 py-24">
+      <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
+      <h1 className="font-[family-name:var(--font-heading)] text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>下载管理</h1>
+
+      {/* 上传区 */}
+      <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+        <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>上传新文件（直接通过）</h2>
+        <form onSubmit={handleUpload} className="space-y-4">
+          <div
+            className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 cursor-pointer ${dragOver ? 'opacity-80' : ''}`}
+            style={{ borderColor: dragOver ? 'var(--color-accent)' : 'var(--color-hairline)', background: dragOver ? 'var(--color-surface)' : 'var(--color-canvas)' }}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); const dropped = e.dataTransfer.files?.[0]; if (dropped) setFile(dropped); }}
+            onClick={() => document.getElementById('fileInput')?.click()}
+          >
+            <span className="text-4xl block mb-3">📁</span>
+            <p className="font-[family-name:var(--font-body)] text-[20px] font-medium mb-1" style={{ color: 'var(--color-ink)' }}>
+              {file ? file.name : '点击或拖拽文件到此处'}
+            </p>
+            <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
+              {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '支持文档/图片/文本/音频，禁止视频和压缩包'}
+            </p>
+            <input id="fileInput" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="sr-only" required />
+          </div>
+          {error && <p className="text-[20px] text-red-500">{error}</p>}
+          {success && <p className="text-[20px]" style={{ color: 'var(--color-accent)' }}>{success}</p>}
+          <button type="submit" disabled={uploading} className="px-6 py-2 text-[20px] font-medium text-white rounded-lg transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{uploading ? '上传中...' : '上传'}</button>
+        </form>
+      </div>
+
+      {/* 待审核区 */}
+      <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+        <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>
+          待审核文件
+          {pendingCount > 0 && <span className="ml-2 inline-flex items-center justify-center w-7 h-7 rounded-full text-[16px] font-medium text-white" style={{ background: 'var(--color-error)' }}>{pendingCount}</span>}
+        </h2>
+        <FileList key={`pending-${refreshKey}`} filterStatus="pending" showUploader onApprove={handleApprove} onReject={handleReject} />
+      </div>
+
+      {/* 所有文件 */}
+      <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>所有文件</h2>
+      <FileList key={`all-${refreshKey}`} showUploader />
+    </div>
+  );
+}

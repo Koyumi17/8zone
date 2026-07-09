@@ -1,0 +1,94 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase';
+
+type PostDetail = {
+  id: number;
+  title: string;
+  content: string;
+  created_at: string;
+  visibility: string;
+  author_id: string;
+};
+
+export default function PostWorksDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const supabase = createClient();
+  const [post, setPost] = useState<PostDetail | null>(null);
+  const [likes, setLikes] = useState(0);
+  const [dislikes, setDislikes] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    const fetchPost = async () => {
+      const { data: postData, error } = await supabase
+        .from('forum_posts')
+        .select('*')
+        .eq('id', params.id)
+        .single();
+      if (error || !postData) {
+        router.push('/profile/works');
+        return;
+      }
+      setPost(postData);
+
+      const { data: votes } = await supabase
+        .from('post_votes')
+        .select('vote_value')
+        .eq('post_id', params.id);
+
+      if (votes) {
+        setLikes(votes.filter(v => v.vote_value === 1).length);
+        setDislikes(votes.filter(v => v.vote_value === -1).length);
+      }
+    };
+    fetchPost();
+  }, [params.id, supabase, router]);
+
+  if (!post) return null;
+
+  const total = likes + dislikes;
+  const avgScore = total ? ((likes - dislikes) / total).toFixed(1) : '0';
+
+  return (
+    <div className="max-w-3xl mx-auto px-6 py-24">
+      <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
+      <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] font-normal tracking-[-0.02em] leading-[1.15] mb-2" style={{ color: 'var(--color-ink)' }}>
+        {post.title}
+      </h1>
+      <p className="text-[20px] mb-8" style={{ color: 'var(--color-muted)' }}>
+        {new Date(post.created_at).toLocaleString('zh-CN')} · {post.visibility === 'public' ? '公开' : '私有'}
+      </p>
+
+      <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+        <h2 className="font-[family-name:var(--font-heading)] text-[20px] font-medium mb-3" style={{ color: 'var(--color-ink)' }}>内容</h2>
+        <div>
+          <p className={`font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${expanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-body)' }}>{post.content}</p>
+          {post.content.length > 300 && (
+            <button onClick={() => setExpanded(!expanded)} className="text-[20px] font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>
+              {expanded ? '收起' : '展开全文'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 mb-4">
+        <div className="rounded-xl p-6 text-center" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+          <div className="font-[family-name:var(--font-heading)] text-[36px] font-normal" style={{ color: 'var(--color-accent)' }}>{likes}</div>
+          <div className="text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>好评</div>
+        </div>
+        <div className="rounded-xl p-6 text-center" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+          <div className="font-[family-name:var(--font-heading)] text-[36px] font-normal" style={{ color: 'var(--color-error)' }}>{dislikes}</div>
+          <div className="text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>差评</div>
+        </div>
+      </div>
+      <div className="rounded-xl p-6 text-center" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+        <div className="font-[family-name:var(--font-heading)] text-[36px] font-normal" style={{ color: 'var(--color-ink)' }}>{avgScore}</div>
+        <div className="text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>平均分数 (好评 - 差评) / 总数</div>
+      </div>
+    </div>
+  );
+}

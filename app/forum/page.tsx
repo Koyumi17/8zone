@@ -1,0 +1,165 @@
+'use client';
+
+import { Suspense, useEffect, useState, useRef, useCallback } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { createClient } from '@/lib/supabase';
+import { useAuth } from '@/lib/AuthContext';
+import AnimatedList from '@/components/animations/AnimatedList';
+
+type Post = {
+  id: number;
+  title: string;
+  content: string;
+  created_at: string;
+  author_id: string;
+  author_username?: string;
+  status?: string;
+  privacy_type?: string;
+  tags?: { id: number; name: string; is_admin_only: boolean }[];
+};
+
+const PAGE_SIZE = 10;
+
+function ForumContent() {
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [page, setPage] = useState(0);
+  const [allTags, setAllTags] = useState<{ id: number; name: string; is_admin_only: boolean }[]>([]);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTag = searchParams.get('tag');
+  const supabase = createClient();
+  const { user } = useAuth();
+
+  const fetchPosts = useCallback(async (currentPage: number) => {
+    const from = currentPage * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+    let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type').order('created_at', { ascending: false }).range(from, to);
+    if (user?.id) query = query.or(`status.eq.approved,and(author_id.eq.${user.id},status.neq.rejected)`);
+    else query = query.eq('status', 'approved');
+    if (user?.id) query = query.or(`privacy_type.is.null,privacy_type.eq.public,and(author_id.eq.${user.id},privacy_type.neq.public)`);
+    else query = query.eq('privacy_type', 'public');
+    const { data: postsData, error: postsError } = await query;
+    if (postsError) { console.error('获取帖子失败:', postsError.message); return { data: [], hasMore: false }; }
+    const hasMoreData = postsData.length === PAGE_SIZE;
+    if (!postsData || postsData.length === 0) return { data: [], hasMore: false };
+    const postIds = postsData.map(p => p.id);
+    const authorIds = [...new Set(postsData.map(p => p.author_id))];
+    const [profilesRes, tagsRes] = await Promise.all([
+      supabase.from('profiles').select('id, username').in('id', authorIds),
+      supabase.from('post_tags').select('post_id, tags!inner(id, name, is_admin_only)').in('post_id', postIds),
+    ]);
+    const usernameMap = new Map();
+    profilesRes.data?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username));
+    const tagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
+    tagsRes.data?.forEach((r: any) => {
+      if (!tagMap.has(r.post_id)) tagMap.set(r.post_id, []);
+      tagMap.get(r.post_id)!.push(r.tags);
+    });
+    let result = postsData.map(post => ({
+      ...post, author_username: usernameMap.get(post.author_id) || '未知用户',
+      tags: tagMap.get(post.id) || [],
+    }));
+    // 标签过滤
+    if (activeTag) result = result.filter(p => p.tags?.some((t: { name: string }) => t.name === activeTag));
+    return { data: result, hasMore: hasMoreData };
+  }, [supabase, user?.id, activeTag]);
+
+  useEffect(() => { const loadInitial = async () => { setLoading(true); const { data, hasMore } = await fetchPosts(0); setPosts(data); setHasMore(hasMore); setPage(0); setLoading(false); }; loadInitial(); }, [fetchPosts]);
+
+  const loadMore = useCallback(async () => { if (loadingMore || !hasMore) return; setLoadingMore(true); const nextPage = page + 1; const { data, hasMore: more } = await fetchPosts(nextPage); setPosts(prev => [...prev, ...data]); setHasMore(more); setPage(nextPage); setLoadingMore(false); }, [loadingMore, hasMore, page, fetchPosts]);
+
+  useEffect(() => {
+    const channel = supabase.channel('forum-posts-delete').on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'forum_posts' }, (payload) => { setPosts((prev) => prev.filter((p) => p.id !== (payload.old as { id: number }).id)); }).subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [supabase]);
+
+  useEffect(() => { if (loading) return; const observer = new IntersectionObserver((entries) => { if (entries[0].isIntersecting && hasMore && !loadingMore) loadMore(); }, { threshold: 0.1 }); observerRef.current = observer; return () => observer.disconnect(); }, [loading, hasMore, loadingMore, loadMore]);
+
+  useEffect(() => { if (loadMoreRef.current && observerRef.current) observerRef.current.observe(loadMoreRef.current); return () => { if (loadMoreRef.current && observerRef.current) observerRef.current.unobserve(loadMoreRef.current); }; }, [posts]);
+
+  if (loading) {
+    return (
+      <div className="max-w-3xl mx-auto px-6 py-24">
+        <div className="space-y-4">
+          {Array.from({ length: PAGE_SIZE }).map((_, i) => (
+            <div key={i} className="animate-pulse p-6" style={{ background: 'var(--color-surface)' }}>
+              <div className="h-6 w-2/3 mb-3" style={{ background: 'var(--color-hairline)' }} />
+              <div className="space-y-2"><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-1/2" style={{ background: 'var(--color-canvas)' }} /></div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto px-6 py-24">
+      <a href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</a>
+
+      <div className="flex items-center justify-between mb-12">
+        <div>
+          <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>班级论坛</h1>
+          <p className="font-[family-name:var(--font-body)] text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>
+            南华初级三年第八联邦
+            {activeTag && <span className="ml-2">· #{activeTag} <Link href="/forum" className="hover:opacity-70" style={{ color: 'var(--color-accent)' }}>✕</Link></span>}
+          </p>
+        </div>
+        {user && (
+          <Link href="/forum/new" className="inline-flex items-center justify-center h-10 px-5 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>发帖</Link>
+        )}
+      </div>
+
+      {posts.length === 0 ? (
+        <div className="text-center py-24"><p style={{ color: 'var(--color-muted)' }}>暂无帖子</p><p className="mt-1 text-[20px]" style={{ color: 'var(--color-muted)' }}>快来发布第一个帖子吧</p></div>
+      ) : (
+        <AnimatedList className="space-y-3">
+          {posts.map((post) => (
+            <Link key={post.id} href={`/forum/${post.id}`} className="block p-6 card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+              <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 inline-flex items-center gap-2" style={{ color: 'var(--color-ink)' }}>
+                {post.title}
+                {post.privacy_type === 'key_protected' && <span className="text-[18px]" title="密钥保护">🔒</span>}
+                {post.privacy_type === 'self_only' && <span className="text-[18px]" title="仅自己可见">👁️</span>}
+                {post.privacy_type === 'restricted' && <span className="text-[18px]" title="指定可见">👥</span>}
+              </h2>
+              <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed line-clamp-2 mb-4 break-words" style={{ color: 'var(--color-body)' }}>{post.content}</p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[20px]" style={{ color: 'var(--color-muted)' }}>
+                <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</span>
+                <span className={post.tags && post.tags.length > 0 ? 'text-[20px]' : ''}>{new Date(post.created_at).toLocaleDateString('zh-CN')}</span>
+                {post.status === 'pending' && <span className="px-2 py-0.5 text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span>}
+                {post.tags && post.tags.length > 0 && (
+                  <span className="flex flex-wrap gap-1">
+                    {post.tags.map(t => (
+                      <span key={t.id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/forum?tag=${encodeURIComponent(t.name)}`); }}
+                        className="px-1.5 py-0.5 text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
+                        style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)', background: 'var(--color-surface)' }}
+                      >#{t.name}</span>
+                    ))}
+                  </span>
+                )}
+              </div>
+            </Link>
+          ))}
+        </AnimatedList>
+      )}
+
+      <div ref={loadMoreRef} className="py-16 text-center">
+        {loadingMore && <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>}
+        {!hasMore && posts.length > 0 && <p className="text-[20px]" style={{ color: 'var(--color-hairline)' }}>没有更多了</p>}
+      </div>
+    </div>
+  );
+}
+
+export default function ForumPage() {
+  return (
+    <Suspense fallback={<div className="max-w-3xl mx-auto px-6 py-24"><div className="space-y-4">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="animate-pulse p-6" style={{ background: 'var(--color-surface)' }}><div className="h-6 w-2/3 mb-3" style={{ background: 'var(--color-hairline)' }} /><div className="space-y-2"><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-1/2" style={{ background: 'var(--color-canvas)' }} /></div></div>)}</div></div>}>
+      <ForumContent />
+    </Suspense>
+  );
+}

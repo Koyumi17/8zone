@@ -1,0 +1,171 @@
+'use client';
+
+import { verifySecurityAction } from '@/lib/verifySecurity';
+import { useEffect, useState } from 'react';
+import { createClient } from '@/lib/supabase';
+import { useAuth } from '@/lib/AuthContext';
+import FilePreview from '@/components/FilePreview';
+import type { FileStatus } from '@/lib/database.types';
+
+type FileRecord = {
+  id: number;
+  file_name: string;
+  file_url: string;
+  created_at: string;
+  status?: FileStatus;
+  uploaded_by?: string;
+  uploader_name?: string;
+};
+
+type Props = {
+  /** 仅显示指定状态的文件（管理员审核页用） */
+  filterStatus?: FileStatus;
+  /** 是否显示上传者信息 */
+  showUploader?: boolean;
+  /** 审批回调 */
+  onApprove?: (file: FileRecord) => void;
+  onReject?: (file: FileRecord) => void;
+};
+
+function fileIcon(name: string): string {
+  const ext = name.split('.').pop()?.toLowerCase() || '';
+  if (ext === 'pdf') return '📕';
+  if (['doc', 'docx', 'odt'].includes(ext)) return '📝';
+  if (['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return '📊';
+  if (['ppt', 'pptx', 'odp'].includes(ext)) return '📽️';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return '🖼️';
+  if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext)) return '🎬';
+  if (['mp3', 'wav', 'flac', 'aac'].includes(ext)) return '🎵';
+  if (['txt', 'md', 'json', 'xml', 'html', 'css', 'js', 'ts', 'py', 'yaml', 'sql'].includes(ext)) return '📃';
+  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return '📦';
+  return '📄';
+}
+
+function statusBadge(status: string) {
+  if (status === 'pending') return { label: '审核中', bg: 'var(--color-accent-blue)', color: 'white' };
+  if (status === 'approved') return { label: '已通过', bg: 'var(--color-accent-green)', color: 'white' };
+  return { label: '已拒绝', bg: 'var(--color-error)', color: 'white' };
+}
+
+export default function FileList({ filterStatus, showUploader, onApprove, onReject }: Props) {
+  const [files, setFiles] = useState<FileRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [previewFile, setPreviewFile] = useState<FileRecord | null>(null);
+  const { user, profile } = useAuth();
+  const isAdmin = profile?.role === 'admin';
+  const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
+  const supabase = createClient();
+
+  useEffect(() => {
+    const fetchFiles = async () => {
+      let query = supabase.from('downloads').select('*').order('created_at', { ascending: false });
+
+      if (filterStatus) {
+        // 审核页：只看指定状态
+        query = query.eq('status', filterStatus);
+      } else if (!isReviewer && user) {
+        // 公开页：已通过 + 用户自己的文件
+        query = query.or(`status.eq.approved,and(uploaded_by.eq.${user.id},status.neq.rejected)`);
+      } else if (!isReviewer) {
+        // 未登录：仅已通过
+        query = query.eq('status', 'approved');
+      }
+      // isReviewer 且无 filterStatus → 显示全部（管理员在管理页）
+
+      const { data, error } = await query;
+      if (error) { console.error('获取文件列表失败:', error.message); setLoading(false); return; }
+
+      // 获取上传者名字
+      let filesData = data || [];
+      if (showUploader && filesData.length > 0) {
+        const uploaderIds = [...new Set(filesData.map((f: any) => f.uploaded_by).filter(Boolean))];
+        const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', uploaderIds as string[]);
+        const nameMap = new Map<string, string>();
+        profiles?.forEach((p: any) => nameMap.set(p.id, p.username));
+        filesData = filesData.map((f: any) => ({ ...f, uploader_name: nameMap.get(f.uploaded_by) || '未知用户' }));
+      }
+
+      setFiles(filesData);
+      setLoading(false);
+    };
+    fetchFiles();
+  }, [supabase, filterStatus, showUploader]);
+
+  const handleDownload = async (url: string, fileName: string) => {
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(url, '_blank');
+    }
+  };
+
+  const handleDelete = async (file: FileRecord) => {
+    if (!user) return;
+    const ok = await verifySecurityAction(user.id);
+    if (!ok) return;
+    const urlParts = file.file_url.split('/public/downloads/');
+    if (urlParts.length < 2) return;
+    const filePath = `public/${urlParts[1]}`;
+    const { error: storageError } = await supabase.storage.from('downloads').remove([filePath]);
+    if (storageError) return;
+    const { data: deleted, error: dbError } = await supabase.from('downloads').delete().eq('id', file.id).select();
+    if (dbError || !deleted || deleted.length === 0) return;
+    setFiles(files.filter(f => f.id !== file.id));
+  };
+
+  if (loading) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p>;
+  if (files.length === 0) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>暂无文件</p>;
+
+  return (
+    <div className="space-y-3">
+      {files.map((file) => {
+        const badge = file.status && file.status !== 'approved' ? statusBadge(file.status) : null;
+        return (
+        <div key={file.id} className="flex items-center justify-between p-4 rounded-xl card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex-shrink-0 text-[24px]">{fileIcon(file.file_name)}</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="font-[family-name:var(--font-heading)] text-[20px] font-normal truncate" style={{ color: 'var(--color-ink)' }}>{file.file_name}</p>
+                {badge && (
+                  <span className="inline-block px-2 py-0.5 rounded text-[16px] font-medium flex-shrink-0" style={{ background: badge.bg, color: badge.color }}>{badge.label}</span>
+                )}
+              </div>
+              <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
+                {new Date(file.created_at).toLocaleDateString('zh-CN')}
+                {showUploader && file.uploader_name && <span> · {file.uploader_name}</span>}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0 ml-4">
+            {onApprove && onReject ? (
+              <>
+                <button onClick={() => setPreviewFile(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}>预览</button>
+                <button onClick={() => onApprove(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>通过</button>
+                <button onClick={() => onReject(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-error)' }}>拒绝</button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => setPreviewFile(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}>预览</button>
+                <button onClick={() => handleDownload(file.file_url, file.file_name)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>下载</button>
+                {(isAdmin || (user && file.uploaded_by === user.id)) && (
+                  <button onClick={() => handleDelete(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-error)' }}>删除</button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )})}
+      <FilePreview fileName={previewFile?.file_name || ''} fileUrl={previewFile?.file_url || ''} open={!!previewFile} onClose={() => setPreviewFile(null)} />
+    </div>
+  );
+}
