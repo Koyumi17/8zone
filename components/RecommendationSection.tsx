@@ -80,7 +80,7 @@ export default function RecommendationSection() {
           const hotAuthorIds = [...new Set(allPosts.map((p) => p.author_id))];
           const { data: hotProfiles } = hotAuthorIds.length > 0 ? await supabase.from('profiles').select('id, username').in('id', hotAuthorIds) : { data: [] };
           const hotUsernameMap = new Map<string, string>();
-          hotProfiles?.forEach((p: Profile) => hotUsernameMap.set(p.id, p.username));
+          hotProfiles?.forEach((p) => hotUsernameMap.set(p.id, p.username));
           const hotTagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
           const { data: hotTags } = await supabase.from('post_tags').select('post_id, tags!inner(id, name, is_admin_only)').in('post_id', postIds);
           (hotTags || []).forEach((r: any) => {
