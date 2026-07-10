@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
       const password = generateStrongPassword(20);
       const keyValue = `${num}-${password}`;
       newKeys.push(keyValue);
-      rows.push({ key_value: keyValue });
+      rows.push({ key_value: keyValue, is_active: true });
     }
 
     const { error } = await supabaseAdmin
