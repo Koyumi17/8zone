@@ -110,6 +110,12 @@ export async function POST(request: Request) {
     const existingAuthUser = await findUserByEmail(trimmedEmail);
 
     if (existingAuthUser) {
+      // 确保 profile 存在（绑 key 的外键约束要求 profiles 里有记录）
+      await supabaseAdmin.from('profiles').upsert(
+        { id: existingAuthUser.id, username: `user_${existingAuthUser.id.slice(0, 8)}`, role: 'user', last_ip: clientIp },
+        { onConflict: 'id', ignoreDuplicates: false },
+      );
+
       const { error: bindError } = await supabaseAdmin
         .from('user_access_keys')
         .update({ used_by: existingAuthUser.id, claimed_at: new Date().toISOString() })
@@ -120,12 +126,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: '绑定密钥失败' }, { status: 500 });
       }
 
-      await updateLastIp(existingAuthUser.id, clientIp);
       const token = await signToken(trimmedKey);
       return NextResponse.json({ token, newUser: false });
     }
 
-    // 4. 新用户 → 创建 Supabase 账号 + 绑定密钥
+    // 4. 新用户 → 创建 Supabase 账号 + 创建 profile + 绑定密钥
     const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email: trimmedEmail,
       password,
@@ -136,6 +141,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: createError?.message || '创建账号失败' }, { status: 500 });
     }
 
+    // 先创建 profile，因为 user_access_keys.used_by 有外键引用 profiles(id)
+    const tempUsername = `user_${newUser.user.id.slice(0, 8)}`;
+    const { error: profileError } = await supabaseAdmin
+      .from('profiles')
+      .insert({ id: newUser.user.id, username: tempUsername, role: 'user', last_ip: clientIp });
+
+    if (profileError) {
+      await supabaseAdmin.auth.admin.deleteUser(newUser.user.id);
+      return NextResponse.json({ error: '创建用户资料失败' }, { status: 500 });
+    }
+
     const { error: bindError } = await supabaseAdmin
       .from('user_access_keys')
       .update({ used_by: newUser.user.id, claimed_at: new Date().toISOString() })
@@ -143,11 +159,12 @@ export async function POST(request: Request) {
       .is('used_by', null);
 
     if (bindError) {
+      // 清理已创建的 auth user 和 profile
+      await supabaseAdmin.from('profiles').delete().eq('id', newUser.user.id);
       await supabaseAdmin.auth.admin.deleteUser(newUser.user.id);
       return NextResponse.json({ error: '绑定密钥失败' }, { status: 500 });
     }
 
-    await updateLastIp(newUser.user.id, clientIp);
     const token = await signToken(trimmedKey);
     return NextResponse.json({ token, newUser: true, userId: newUser.user.id });
 
