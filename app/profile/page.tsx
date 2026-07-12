@@ -21,6 +21,11 @@ export default function ProfilePage() {
   const [showLoginPwSection, setShowLoginPwSection] = useState(false);
   const [loginPwError, setLoginPwError] = useState(''); const [loginPwMsg, setLoginPwMsg] = useState('');
   const [loginOldPw, setLoginOldPw] = useState(''); const [loginNewPw, setLoginNewPw] = useState(''); const [loginConfirmPw, setLoginConfirmPw] = useState('');
+  const [showNicknameSection, setShowNicknameSection] = useState(false);
+  const [newNickname, setNewNickname] = useState(''); const [nicknamePw, setNicknamePw] = useState('');
+  const [nicknameError, setNicknameError] = useState(''); const [nicknameMsg, setNicknameMsg] = useState('');
+  const [savingNickname, setSavingNickname] = useState(false);
+  const FORBIDDEN_NAMES = ['admin', 'administrator', 'moderator', 'developer', 'root', 'superuser', '管理员', '开发者', '审核员', '站长'];
   const fileInputRef = useRef<HTMLInputElement>(null); const router = useRouter();
   const supabase = createClient(); const { user, profile: authProfile, refresh } = useAuth();
   const { webmasterUsername, webmasterUuid } = useSiteConfig();
@@ -83,6 +88,37 @@ export default function ProfilePage() {
     setLoginPwMsg('登录密码已修改');
     setLoginOldPw(''); setLoginNewPw(''); setLoginConfirmPw('');
   };
+  const handleChangeNickname = async () => {
+    setNicknameError(''); setNicknameMsg('');
+    const trimmed = newNickname.trim();
+    if (!trimmed) { setNicknameError('昵称不能为空'); return; }
+    if (trimmed.length > 13) { setNicknameError('昵称不能超过13个字符'); return; }
+    const lower = trimmed.toLowerCase();
+    if (FORBIDDEN_NAMES.some(w => lower.includes(w.toLowerCase()))) { setNicknameError('该昵称包含保留词汇'); return; }
+    if (trimmed === profile!.username) { setNicknameError('新昵称与当前昵称相同'); return; }
+    if (!nicknamePw) { setNicknameError('请输入登录密码'); return; }
+
+    setSavingNickname(true);
+    // 验证登录密码
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email: user!.email!, password: nicknamePw });
+    if (signInError) { setNicknameError('密码错误'); setSavingNickname(false); return; }
+
+    // 检查重名
+    const { data: dupCheck } = await supabase.from('profiles').select('id').eq('username', trimmed).maybeSingle();
+    if (dupCheck) { setNicknameError('该昵称已被占用'); setSavingNickname(false); return; }
+
+    // 更新昵称
+    const { error: updateError } = await supabase.from('profiles').update({ username: trimmed }).eq('id', profile!.id);
+    if (updateError) { setNicknameError(updateError.message); setSavingNickname(false); return; }
+
+    setProfile({ ...profile!, username: trimmed });
+    setNicknameMsg('昵称已修改');
+    setNewNickname(''); setNicknamePw('');
+    setShowNicknameSection(false);
+    setSavingNickname(false);
+    refresh();
+  };
+
   const getRoleStyle = (role: string, username: string) => { const isWebmaster = username === webmasterUsername || profile?.id === webmasterUuid; if (isWebmaster) return { color: 'var(--color-webmaster)', label: '站长' }; if (role === 'admin') return { color: 'var(--color-admin)', label: '管理员' }; return { color: 'var(--color-body)', label: '用户' }; };
 
   if (loading) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p>;
@@ -104,12 +140,33 @@ export default function ProfilePage() {
       </div>
 
       <div className="space-y-6">
-        {[{ label: '用户名', value: profile.username }, { label: '权限', value: roleInfo.label, color: roleInfo.color }].map(({ label, value, color }) => (
-          <div key={label} className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-            <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>{label}</div>
-            <div className="text-xl font-medium" style={{ color: color || 'var(--color-ink)' }}>{value}</div>
-          </div>
-        ))}
+        <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+          <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>用户名</div>
+          <div className="text-xl font-medium" style={{ color: 'var(--color-ink)' }}>{profile.username}</div>
+        </div>
+
+        <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+          <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>昵称</div>
+          {showNicknameSection ? (
+            <div className="space-y-2">
+              <input type="text" value={newNickname} onChange={(e) => setNewNickname(e.target.value)} className={inputClass} style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="新昵称（不超过13个字符）" maxLength={13} />
+              <input type="password" value={nicknamePw} onChange={(e) => setNicknamePw(e.target.value)} className={inputClass} style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="输入登录密码以确认" />
+              {nicknameError && <p className="text-red-500 text-sm">{nicknameError}</p>}
+              {nicknameMsg && <p className="text-sm" style={{ color: 'var(--color-accent)' }}>{nicknameMsg}</p>}
+              <div className="flex gap-2">
+                <button onClick={handleChangeNickname} disabled={savingNickname} className="px-4 py-1 text-sm font-medium text-white rounded-lg disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{savingNickname ? '保存中...' : '确认修改'}</button>
+                <button onClick={() => { setShowNicknameSection(false); setNicknameError(''); setNewNickname(''); setNicknamePw(''); }} className="px-4 py-1 text-sm rounded-lg" style={{ background: 'var(--color-hairline)', color: 'var(--color-body)' }}>取消</button>
+              </div>
+            </div>
+          ) : (
+            <div onClick={() => setShowNicknameSection(true)} className="text-xl font-medium cursor-pointer p-2 -m-2 rounded-lg transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }}>{profile.username}<span className="ml-2 text-sm" style={{ color: 'var(--color-accent)' }}>(点击修改)</span></div>
+          )}
+        </div>
+
+        <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+          <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>权限</div>
+          <div className="text-xl font-medium" style={{ color: roleInfo.color || 'var(--color-ink)' }}>{roleInfo.label}</div>
+        </div>
 
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>简介</div>
