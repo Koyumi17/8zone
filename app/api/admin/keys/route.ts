@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     const startNum = maxNum + 1;
 
     const newKeys: string[] = [];
-    const rows: { key_value: string }[] = [];
+    const rows: { key_value: string; is_active: boolean }[] = [];
 
     for (let i = 0; i < generateCount; i++) {
       const num = String(startNum + i).padStart(3, '0');
