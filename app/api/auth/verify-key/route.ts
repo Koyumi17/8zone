@@ -1,19 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { createHash } from 'crypto';
+
+export const runtime = 'nodejs';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-async function signToken(keyValue: string): Promise<string> {
+function signToken(keyValue: string): string {
   const secret = process.env.SERVER_SECRET!;
-  const encoder = new TextEncoder();
-  const data = encoder.encode(keyValue + ':' + secret);
-  const hash = await crypto.subtle.digest('SHA-256', data);
-  const signature = Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  const signature = createHash('sha256').update(keyValue + ':' + secret).digest('hex');
   return `${keyValue}.${signature}`;
 }
 
@@ -60,7 +58,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '密钥无效或已被使用' }, { status: 403 });
     }
 
-    const token = await signToken(data.key_value);
+    const token = signToken(data.key_value);
     return NextResponse.json({ token });
   } catch {
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });

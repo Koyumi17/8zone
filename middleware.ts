@@ -36,7 +36,7 @@ async function verifyToken(token: string): Promise<boolean> {
     if (!keyValue || !signature) return false;
 
     const secret = process.env.SERVER_SECRET;
-    if (!secret) throw new Error('SERVER_SECRET 未设置');
+    if (!secret) return false;
     const encoder = new TextEncoder();
     const data = encoder.encode(keyValue + ':' + secret);
     const hash = await crypto.subtle.digest('SHA-256', data);

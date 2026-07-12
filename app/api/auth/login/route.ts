@@ -1,19 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { createHash } from 'crypto';
+
+export const runtime = 'nodejs';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-async function signToken(keyValue: string): Promise<string> {
+function signToken(keyValue: string): string {
   const secret = process.env.SERVER_SECRET!;
-  const encoder = new TextEncoder();
-  const data = encoder.encode(keyValue + ':' + secret);
-  const hash = await crypto.subtle.digest('SHA-256', data);
-  const signature = Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  const signature = createHash('sha256').update(keyValue + ':' + secret).digest('hex');
   return `${keyValue}.${signature}`;
 }
 
@@ -99,7 +97,7 @@ export async function POST(request: Request) {
 
       if (boundEmail === trimmedEmail) {
         await updateLastIp(keyData.used_by, clientIp);
-        const token = await signToken(trimmedKey);
+        const token = signToken(trimmedKey);
         return NextResponse.json({ token, newUser: false });
       } else {
         return NextResponse.json({ error: '密钥已被其他人使用' }, { status: 403 });
@@ -111,10 +109,24 @@ export async function POST(request: Request) {
 
     if (existingAuthUser) {
       // 确保 profile 存在（绑 key 的外键约束要求 profiles 里有记录）
-      await supabaseAdmin.from('profiles').upsert(
-        { id: existingAuthUser.id, username: `user_${existingAuthUser.id.slice(0, 8)}`, role: 'user', last_ip: clientIp },
-        { onConflict: 'id', ignoreDuplicates: false },
-      );
+      // 已有用户只更新 last_ip，不覆盖已有的昵称
+      const { data: existingProfile } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('id', existingAuthUser.id)
+        .maybeSingle();
+
+      if (existingProfile) {
+        await supabaseAdmin.from('profiles').update({ last_ip: clientIp }).eq('id', existingAuthUser.id);
+      } else {
+        // 极端情况：auth user 存在但没有 profile
+        await supabaseAdmin.from('profiles').insert({
+          id: existingAuthUser.id,
+          username: `user_${existingAuthUser.id.slice(0, 8)}`,
+          role: 'user',
+          last_ip: clientIp,
+        });
+      }
 
       const { error: bindError } = await supabaseAdmin
         .from('user_access_keys')
@@ -126,7 +138,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: '绑定密钥失败' }, { status: 500 });
       }
 
-      const token = await signToken(trimmedKey);
+      const token = signToken(trimmedKey);
       return NextResponse.json({ token, newUser: false });
     }
 
@@ -165,7 +177,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '绑定密钥失败' }, { status: 500 });
     }
 
-    const token = await signToken(trimmedKey);
+    const token = signToken(trimmedKey);
     return NextResponse.json({ token, newUser: true, userId: newUser.user.id });
 
   } catch (e) {
