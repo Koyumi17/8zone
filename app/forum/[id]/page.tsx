@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
@@ -19,8 +19,10 @@ export default function PostDetailPage() {
   const params = useParams(); const router = useRouter();
   const [post, setPost] = useState<Post | null>(null); const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState(''); const [loading, setLoading] = useState(true); const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [replyTo, setReplyTo] = useState<number | null>(null); const [replyContent, setReplyContent] = useState('');
   const [expandedParents, setExpandedParents] = useState<Set<number>>(new Set());
+  const [expandedComments, setExpandedComments] = useState<Set<number>>(new Set());
   const [keyInput, setKeyInput] = useState(''); const [keyVerified, setKeyVerified] = useState(false);
   const [accessDenied, setAccessDenied] = useState('');
   const [reportTarget, setReportTarget] = useState<{ type: string; id: string | number } | null>(null);
@@ -35,6 +37,7 @@ export default function PostDetailPage() {
     alert('举报已提交，管理员将审核处理');
   };
   const toggleReplies = (parentId: number) => setExpandedParents(prev => { const n = new Set(prev); n.has(parentId) ? n.delete(parentId) : n.add(parentId); return n; });
+  const toggleComment = (commentId: number) => setExpandedComments(prev => { const n = new Set(prev); n.has(commentId) ? n.delete(commentId) : n.add(commentId); return n; });
   const { user, profile: currentProfile } = useAuth(); const isAdmin = currentProfile?.role === 'admin';
   const currentUserId = user?.id; const currentUsername = currentProfile?.username || null; const currentAvatar = currentProfile?.avatar_url || null;
   const supabase = createClient(); const postId = params.id;
@@ -152,9 +155,9 @@ export default function PostDetailPage() {
   const handlePostVote = async (value: 1 | -1) => { if (!currentUserId || !post) { router.push('/auth'); return; } const cv = post.user_vote; let nv: number | null = value; if (cv === value) nv = null; const os = post.score || 0; const ov = post.user_vote; setPost({ ...post, score: os + ((nv || 0) - (ov || 0)), user_vote: nv }); if (nv === null) { await supabase.from('post_votes').delete().eq('post_id', post.id).eq('user_id', currentUserId); } else { await supabase.from('post_votes').upsert({ post_id: post.id, user_id: currentUserId, vote_value: nv }, { onConflict: 'post_id, user_id' }); if (post.author_id !== currentUserId) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: nv === 1 ? 'post_like' : 'post_dislike', title: `有人${nv === 1 ? '点赞' : '差评'}了你的帖子`, content: `你的帖子《${post.title}》收到了一个${nv === 1 ? '点赞' : '差评'}`, link: `/forum/${post.id}` }, token); } } };
   const handleCommentVote = async (commentId: number, value: 1 | -1) => { if (!currentUserId) { router.push('/auth'); return; } const idx = comments.findIndex(c => c.id === commentId); if (idx === -1) return; const c = comments[idx]; let nv: number | null = value; if (c.user_vote === value) nv = null; const up = [...comments]; up[idx] = { ...c, score: (c.score || 0) + ((nv || 0) - (c.user_vote || 0)), user_vote: nv }; setComments(up); if (nv === null) { await supabase.from('comment_votes').delete().eq('comment_id', commentId).eq('user_id', currentUserId); } else { await supabase.from('comment_votes').upsert({ comment_id: commentId, user_id: currentUserId, vote_value: nv }, { onConflict: 'comment_id, user_id' }); if (c.author_id !== currentUserId) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: c.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: nv === 1 ? 'comment_like' : 'comment_dislike', title: `有人${nv === 1 ? '点赞' : '差评'}了你的评论`, content: '你的评论收到了评价', link: `/forum/${postId}#comment-${commentId}` }, token); } } };
 
-  const handleSubmitComment = async (e?: React.FormEvent) => { if (e) e.preventDefault(); const trimmed = newComment.trim(); if (!trimmed) return; if (trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } setSubmitting(true); await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed }); setNewComment(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username').in('id', aids); const um = new Map(); pds?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username)); setComments(fc.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户', score: 0, user_vote: null }))); } setSubmitting(false); };
+  const handleSubmitComment = async (e?: React.FormEvent) => { if (e) e.preventDefault(); if (submittingRef.current) return; const trimmed = newComment.trim(); if (!trimmed) return; if (trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } submittingRef.current = true; setSubmitting(true); await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed }); setNewComment(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username').in('id', aids); const um = new Map(); pds?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username)); setComments(fc.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户', score: 0, user_vote: null }))); } setSubmitting(false); submittingRef.current = false; };
 
-  const handleSubmitReply = async (parentId: number) => { const trimmed = replyContent.trim(); if (!trimmed || trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed, parent_id: parentId }); setReplyTo(null); setReplyContent(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username').in('id', aids); const um = new Map(); pds?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username)); setComments(fc.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户', score: 0, user_vote: null }))); } };
+  const handleSubmitReply = async (parentId: number) => { if (submittingRef.current) return; const trimmed = replyContent.trim(); if (!trimmed || trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } submittingRef.current = true; await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed, parent_id: parentId }); setReplyTo(null); setReplyContent(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username').in('id', aids); const um = new Map(); pds?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username)); setComments(fc.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户', score: 0, user_vote: null }))); } submittingRef.current = false; };
 
   const handleDeletePost = async () => { if (!user) return; if (!await verifySecurityAction(user.id)) return; await supabase.from('forum_posts').delete().eq('id', postId); router.push('/forum'); };
   const handleDeleteComment = async (commentId: number) => { if (!user) return; if (!await verifySecurityAction(user.id)) return; await supabase.from('post_comments').delete().eq('id', commentId); setComments(comments.filter(c => c.id !== commentId)); };
@@ -233,7 +236,17 @@ export default function PostDetailPage() {
               <div key={c.id} className="pb-5" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
                 <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className="text-[16px] sm:text-[20px] font-medium" style={{ color: 'var(--color-ink)' }}>{c.author_username}</span><span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(c.created_at).toLocaleString('zh-CN')}</span></div>{(isAdmin || currentUserId === c.author_id) && <button onClick={() => handleDeleteComment(c.id)} className="text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}
 {(currentUserId && currentUserId !== c.author_id) && <button onClick={() => setReportTarget({ type: 'comment', id: c.id })} className="text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div>
-                <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-2" style={{ color: 'var(--color-body)' }}>{c.content}</p>
+                {c.content.length > 150 && !expandedComments.has(c.id) ? (
+                  <>
+                    <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{c.content}</p>
+                    <button onClick={() => toggleComment(c.id)} className="text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{c.content}</p>
+                    {c.content.length > 150 && <button onClick={() => toggleComment(c.id)} className="text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
+                  </>
+                )}
                 <div className="flex items-center gap-2 mb-2">
                   <button onClick={() => handleCommentVote(c.id, 1)} className="text-[20px] px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{c.score && c.score > 0 ? ` ${c.score}` : ''}</button>
                   <button onClick={() => handleCommentVote(c.id, -1)} className="text-[20px] px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{c.score && c.score < 0 ? ` ${Math.abs(c.score)}` : ''}</button>
@@ -242,7 +255,17 @@ export default function PostDetailPage() {
                 {visibleReplies.map(r => (
                   <div key={r.id} className="ml-6 pl-4 py-2 mb-2" style={{ borderLeft: '2px solid var(--color-hairline)' }}>
                     <div className="flex items-center gap-2 mb-1"><span className="text-[16px] font-medium" style={{ color: 'var(--color-ink)' }}>{r.author_username}</span><span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(r.created_at).toLocaleString('zh-CN')}</span>{(isAdmin || currentUserId === r.author_id) && <button onClick={() => handleDeleteComment(r.id)} className="text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200 ml-auto">删除</button>}</div>
-                    <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{r.content}</p>
+                    {r.content.length > 150 && !expandedComments.has(r.id) ? (
+                      <>
+                        <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{r.content}</p>
+                        <button onClick={() => toggleComment(r.id)} className="text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{r.content}</p>
+                        {r.content.length > 150 && <button onClick={() => toggleComment(r.id)} className="text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
+                      </>
+                    )}
                     <div className="flex items-center gap-2">
                       <button onClick={() => handleCommentVote(r.id, 1)} className="text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{r.score && r.score > 0 ? ` ${r.score}` : ''}</button>
                       <button onClick={() => handleCommentVote(r.id, -1)} className="text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{r.score && r.score < 0 ? ` ${Math.abs(r.score)}` : ''}</button>

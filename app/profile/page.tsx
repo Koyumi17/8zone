@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 import Cookies from 'js-cookie';
 
-type Profile = { id: string; username: string; role: string; created_at: string; avatar_url: string | null; identity_code: string | null; bio: string | null; security_password_hash: string | null; };
+type Profile = { id: string; username: string; role: string; created_at: string; avatar_url: string | null; bio: string | null; security_password_hash: string | null; };
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null); const [loading, setLoading] = useState(true);
@@ -31,7 +31,7 @@ export default function ProfilePage() {
   const supabase = createClient(); const { user, profile: authProfile, refresh } = useAuth();
   const { webmasterUsername, webmasterUuid } = useSiteConfig();
 
-  useEffect(() => { const fp = async () => { if (!user) { router.push('/auth'); return; } if (authProfile?.role === 'admin') setIsAdmin(true); const [profileRes, keyRes] = await Promise.all([supabase.from('profiles').select('id, username, role, created_at, avatar_url, identity_code, bio, security_password_hash').eq('id', user.id).single(), supabase.from('user_access_keys').select('key_value').eq('used_by', user.id).maybeSingle()]); if (profileRes.error || !profileRes.data) { router.push('/'); return; } setProfile(profileRes.data); setUserKey(keyRes.data?.key_value || null); setBioInput(profileRes.data.bio || 'A user of Class 8'); setLoading(false); }; fp(); }, [user, authProfile, supabase, router]);
+  useEffect(() => { const fp = async () => { if (!user) { router.push('/auth'); return; } if (authProfile?.role === 'admin') setIsAdmin(true); const [profileRes, keyRes] = await Promise.all([supabase.from('profiles').select('id, username, role, created_at, avatar_url, bio, security_password_hash').eq('id', user.id).single(), supabase.from('user_access_keys').select('key_value').eq('used_by', user.id).maybeSingle()]); if (profileRes.error || !profileRes.data) { router.push('/'); return; } setProfile(profileRes.data); setUserKey(keyRes.data?.key_value || null); setBioInput(profileRes.data.bio || 'A user of Class 8'); setLoading(false); }; fp(); }, [user, authProfile, supabase, router]);
 
   const handleAvatarClick = () => fileInputRef.current?.click();
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -183,13 +183,6 @@ export default function ProfilePage() {
             <div onClick={() => setEditingBio(true)} className="text-xl font-medium cursor-pointer p-2 -m-2 rounded-lg transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }}>{profile.bio || '一名8班学生'}<span className="ml-2 text-sm" style={{ color: 'var(--color-accent)' }}>(点击编辑)</span></div>
           )}
         </div>
-
-        {isAdmin && (
-          <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-            <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>身份标识（学号/缩写）</div>
-            <div className="text-xl font-medium" style={{ color: 'var(--color-ink)' }}>{profile.identity_code || '未设置'}</div>
-          </div>
-        )}
 
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>我的密钥</div>
