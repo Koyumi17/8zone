@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import Cookies from 'js-cookie';
 
@@ -11,23 +10,8 @@ export default function AuthPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [ready, setReady] = useState(false);
 
-  const router = useRouter();
   const supabase = createClient();
-
-  // 快速检查是否已登录
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) {
-        router.replace('/');
-      } else {
-        setReady(true);
-      }
-    }).catch(() => {
-      setReady(true);
-    });
-  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,14 +54,6 @@ export default function AuthPage() {
   };
 
   const inputClass = "w-full px-4 py-3 text-[20px] transition-all duration-200";
-
-  if (!ready) {
-    return (
-      <div className="flex items-center justify-center min-h-screen" style={{ background: 'var(--color-canvas)' }}>
-        <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="flex items-center justify-center min-h-screen px-6" style={{ background: 'var(--color-canvas)' }}>
