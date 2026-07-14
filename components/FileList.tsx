@@ -7,6 +7,8 @@ import { useAuth } from '@/lib/AuthContext';
 import FilePreview from '@/components/FilePreview';
 import type { FileStatus } from '@/lib/database.types';
 
+type Tag = { id: number; name: string; is_admin_only: boolean };
+
 type FileRecord = {
   id: number;
   file_name: string;
@@ -15,6 +17,7 @@ type FileRecord = {
   status?: FileStatus;
   uploaded_by?: string;
   uploader_name?: string;
+  tags?: Tag[];
 };
 
 type Props = {
@@ -22,6 +25,10 @@ type Props = {
   filterStatus?: FileStatus;
   /** 是否显示上传者信息 */
   showUploader?: boolean;
+  /** 是否显示标签 */
+  showTags?: boolean;
+  /** 按标签名筛选 */
+  filterTag?: string;
   /** 审批回调 */
   onApprove?: (file: FileRecord) => void;
   onReject?: (file: FileRecord) => void;
@@ -47,7 +54,7 @@ function statusBadge(status: string) {
   return { label: '已拒绝', bg: 'var(--color-error)', color: 'white' };
 }
 
-export default function FileList({ filterStatus, showUploader, onApprove, onReject }: Props) {
+export default function FileList({ filterStatus, showUploader, showTags, filterTag, onApprove, onReject }: Props) {
   const [files, setFiles] = useState<FileRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [previewFile, setPreviewFile] = useState<FileRecord | null>(null);
@@ -77,12 +84,36 @@ export default function FileList({ filterStatus, showUploader, onApprove, onReje
 
       // 获取上传者名字
       let filesData = data || [];
-      if (showUploader && filesData.length > 0) {
-        const uploaderIds = [...new Set(filesData.map((f: any) => f.uploaded_by).filter(Boolean))];
-        const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', uploaderIds as string[]);
+      if (filesData.length > 0) {
+        const fileIds = filesData.map((f: any) => f.id);
+
+        // 并行获取上传者名字和标签
+        const uploaderIds = showUploader
+          ? [...new Set(filesData.map((f: any) => f.uploaded_by).filter(Boolean))] as string[]
+          : [];
+        const [profilesResult, tagsResult] = await Promise.all([
+          uploaderIds.length > 0
+            ? supabase.from('profiles').select('id, username').in('id', uploaderIds)
+            : Promise.resolve({ data: [] }),
+          showTags !== false
+            ? supabase.from('download_tags').select('download_id, tag_id, tags!inner(id, name, is_admin_only)').in('download_id', fileIds)
+            : Promise.resolve({ data: [] }),
+        ]);
+
         const nameMap = new Map<string, string>();
-        profiles?.forEach((p: any) => nameMap.set(p.id, p.username));
-        filesData = filesData.map((f: any) => ({ ...f, uploader_name: nameMap.get(f.uploaded_by) || '未知用户' }));
+        profilesResult.data?.forEach((p: any) => nameMap.set(p.id, p.username));
+
+        const tagMap = new Map<number, Tag[]>();
+        tagsResult.data?.forEach((r: any) => {
+          if (!tagMap.has(r.download_id)) tagMap.set(r.download_id, []);
+          tagMap.get(r.download_id)!.push(r.tags);
+        });
+
+        filesData = filesData.map((f: any) => ({
+          ...f,
+          uploader_name: nameMap.get(f.uploaded_by) || '未知用户',
+          tags: tagMap.get(f.id) || [],
+        }));
       }
 
       setFiles(filesData);
@@ -123,11 +154,16 @@ export default function FileList({ filterStatus, showUploader, onApprove, onReje
   };
 
   if (loading) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p>;
-  if (files.length === 0) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>暂无文件</p>;
+
+  const displayFiles = filterTag ? files.filter(f => f.tags?.some(t => t.name === filterTag)) : files;
+
+  if (displayFiles.length === 0) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>
+    {filterTag ? <>没有 <span style={{ color: 'var(--color-accent)' }}>#{filterTag}</span> 标签的文件</> : '暂无文件'}
+  </p>;
 
   return (
     <div className="space-y-3">
-      {files.map((file) => {
+      {displayFiles.map((file) => {
         const badge = file.status && file.status !== 'approved' ? statusBadge(file.status) : null;
         return (
         <div key={file.id} className="flex items-center justify-between p-4 rounded-xl card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
@@ -143,6 +179,15 @@ export default function FileList({ filterStatus, showUploader, onApprove, onReje
               <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
                 {new Date(file.created_at).toLocaleDateString('zh-CN')}
                 {showUploader && file.uploader_name && <span> · {file.uploader_name}</span>}
+                {file.tags && file.tags.length > 0 && (
+                  <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+                    {file.tags.map(t => (
+                      <span key={t.id} className="inline-block px-1.5 py-0.5 text-[16px]"
+                        style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)', background: 'var(--color-surface)' }}
+                      >#{t.name}</span>
+                    ))}
+                  </span>
+                )}
               </p>
             </div>
           </div>

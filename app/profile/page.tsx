@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
+import Cookies from 'js-cookie';
 
 type Profile = { id: string; username: string; role: string; created_at: string; avatar_url: string | null; identity_code: string | null; bio: string | null; security_password_hash: string | null; };
 
@@ -293,7 +294,11 @@ export default function ProfilePage() {
                 });
               }
               await supabase.auth.signOut();
-              router.push('/auth');
+              document.cookie = 'site_access=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; secure; samesite=strict';
+              document.cookie = 'site_access=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+              Cookies.remove('site_access', { secure: true, sameSite: 'strict' });
+              Cookies.remove('site_access');
+              window.location.href = '/auth';
             }}
             className="text-xl font-medium transition-colors duration-200 hover:opacity-70"
             style={{ color: 'var(--color-error)' }}

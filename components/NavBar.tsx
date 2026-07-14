@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 import { verifySecurityAction } from '@/lib/verifySecurity';
 import GlobalSearch from './GlobalSearch';
+import Cookies from 'js-cookie';
 
 export default function NavBar() {
   const { user, profile } = useAuth();
@@ -81,7 +82,12 @@ export default function NavBar() {
   const handleLogout = async () => {
     if (!user || !await verifySecurityAction(user.id)) return;
     await supabase.auth.signOut();
-    router.push('/auth');
+    // 清除 cookie 后用硬刷新跳转，确保浏览器不再携带旧 cookie
+    document.cookie = 'site_access=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; secure; samesite=strict';
+    document.cookie = 'site_access=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    Cookies.remove('site_access', { secure: true, sameSite: 'strict' });
+    Cookies.remove('site_access');
+    window.location.href = '/auth';
   };
 
   return (
@@ -182,7 +188,7 @@ export default function NavBar() {
                 <button onClick={handleLogout} className="font-[family-name:var(--font-body)] text-[20px] font-[550] transition-colors duration-200 hover:opacity-70 hidden sm:inline" style={{ color: 'var(--color-muted)' }}>退出</button>
               </>
             ) : (
-              <Link href="/auth" className="font-[family-name:var(--font-body)] text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>登录</Link>
+              <Link href="/auth?relogin=1" className="font-[family-name:var(--font-body)] text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>登录</Link>
             )}
           </div>
         </div>

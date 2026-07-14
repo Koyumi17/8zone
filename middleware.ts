@@ -72,8 +72,15 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/auth', request.url))
   }
 
-  if (hasAccess && isAuthPage) {
+  if (hasAccess && isAuthPage && !request.nextUrl.searchParams.has('relogin')) {
     return NextResponse.redirect(new URL('/', request.url))
+  }
+
+  // relogin：清除 cookie 并允许访问登录页
+  if (hasAccess && isAuthPage && request.nextUrl.searchParams.has('relogin')) {
+    const response = NextResponse.next();
+    response.cookies.delete('site_access');
+    return response;
   }
 
   return NextResponse.next()

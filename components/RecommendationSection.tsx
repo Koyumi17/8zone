@@ -54,9 +54,11 @@ export default function RecommendationSection() {
         ]);
         const authorIds = [...new Set(postsRes.data?.map((p) => p.author_id) ?? [])];
         const postIds = postsRes.data?.map(p => p.id) ?? [];
-        const [profilesRes, tagsRes] = await Promise.all([
+        const downloadIds = downloadsRes.data?.map(d => d.id) ?? [];
+        const [profilesRes, tagsRes, dlTagsRes] = await Promise.all([
           authorIds.length > 0 ? supabase.from('profiles').select('id, username').in('id', authorIds) : Promise.resolve({ data: [] }),
           postIds.length > 0 ? supabase.from('post_tags').select('post_id, tags!inner(id, name, is_admin_only)').in('post_id', postIds) : Promise.resolve({ data: [] }),
+          downloadIds.length > 0 ? supabase.from('download_tags').select('download_id, tags!inner(id, name, is_admin_only)').in('download_id', downloadIds) : Promise.resolve({ data: [] }),
         ]);
         const usernameMap = new Map<string, string>();
         (profilesRes.data || []).forEach((p: any) => usernameMap.set(p.id, p.username));
@@ -65,9 +67,14 @@ export default function RecommendationSection() {
           if (!tagMap.has(r.post_id)) tagMap.set(r.post_id, []);
           tagMap.get(r.post_id)!.push(r.tags);
         });
+        const dlTagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
+        (dlTagsRes.data || []).forEach((r: any) => {
+          if (!dlTagMap.has(r.download_id)) dlTagMap.set(r.download_id, []);
+          dlTagMap.get(r.download_id)!.push(r.tags);
+        });
 
         const recentPosts: CardItem[] = (postsRes.data ?? []).map((p) => ({ type: 'post' as const, id: p.id, title: p.title, content: p.content, created_at: p.created_at, author_id: p.author_id, author_username: usernameMap.get(p.author_id) ?? '未知用户', tags: tagMap.get(p.id) || [] }));
-        const recentDownloads: CardItem[] = (downloadsRes.data ?? []).map((d) => ({ type: 'download' as const, id: d.id, file_name: d.file_name, file_url: d.file_url, created_at: d.created_at }));
+        const recentDownloads: CardItem[] = (downloadsRes.data ?? []).map((d) => ({ type: 'download' as const, id: d.id, file_name: d.file_name, file_url: d.file_url, created_at: d.created_at, tags: dlTagMap.get(d.id) || [] }));
         const merged = [...recentPosts, ...recentDownloads].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 6);
         setRecentItems(merged);
 

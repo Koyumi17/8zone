@@ -17,12 +17,16 @@ type FileRecord = {
   status?: string;
 };
 
+type Tag = { id: number; name: string; is_admin_only: boolean };
+
 export default function AdminDownloadsPage() {
   const [file, setFile] = useState<File | null>(null); const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState(''); const [success, setSuccess] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [selectedTags, setSelectedTags] = useState<number[]>([]);
   const { user, profile } = useAuth(); const isAdmin = profile?.role === 'admin';
   const router = useRouter(); const supabase = createClient();
 
@@ -39,6 +43,7 @@ export default function AdminDownloadsPage() {
   // 获取待审核数量
   useEffect(() => {
     supabase.from('downloads').select('id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setPendingCount(count || 0));
+    supabase.from('tags').select('*').order('name').then(({ data }) => setTags(data || []));
   }, []);
 
   const handleUpload = async (e: React.FormEvent) => {
@@ -55,9 +60,16 @@ export default function AdminDownloadsPage() {
     if (uploadError) { setError(`上传失败: ${uploadError.message}`); setUploading(false); return; }
     const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
     // 管理员上传直接通过
-    const { error: dbError } = await supabase.from('downloads').insert({ file_name: file.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved' });
-    if (dbError) setError(`数据库写入失败: ${dbError.message}`);
-    else { setSuccess('文件上传成功！'); setFile(null); const fi = document.getElementById('fileInput') as HTMLInputElement; if (fi) fi.value = ''; setRefreshKey(k => k + 1); }
+    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({ file_name: file.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved' }).select('id').single();
+    if (dbError) { setError(`数据库写入失败: ${dbError.message}`); setUploading(false); return; }
+    // 保存标签
+    if (selectedTags.length > 0 && inserted) {
+      await supabase.from('download_tags').insert(
+        selectedTags.map(tagId => ({ download_id: inserted.id, tag_id: tagId }))
+      );
+    }
+    setSuccess('文件上传成功！'); setFile(null); setSelectedTags([]);
+    const fi = document.getElementById('fileInput') as HTMLInputElement; if (fi) fi.value = ''; setRefreshKey(k => k + 1);
     setUploading(false);
   };
 
@@ -120,6 +132,25 @@ export default function AdminDownloadsPage() {
           </div>
           {error && <p className="text-[20px] text-red-500">{error}</p>}
           {success && <p className="text-[20px]" style={{ color: 'var(--color-accent)' }}>{success}</p>}
+
+          {/* 标签选择 */}
+          <div className="p-3" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+            <p className="text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>标签（已选 {selectedTags.length}）</p>
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map(tag => (
+                <button type="button" key={tag.id}
+                  onClick={() => setSelectedTags(prev => prev.includes(tag.id) ? prev.filter(id => id !== tag.id) : [...prev, tag.id])}
+                  className="px-2.5 py-1 text-[20px] transition-colors duration-200"
+                  style={{
+                    background: selectedTags.includes(tag.id) ? 'var(--color-accent)' : 'var(--color-canvas)',
+                    color: selectedTags.includes(tag.id) ? 'white' : tag.is_admin_only ? 'var(--color-error)' : 'var(--color-body)',
+                    border: `1px solid ${tag.is_admin_only ? 'var(--color-error)' : 'var(--color-hairline)'}`,
+                  }}
+                >#{tag.name}</button>
+              ))}
+            </div>
+          </div>
+
           <button type="submit" disabled={uploading} className="px-6 py-2 text-[20px] font-medium text-white rounded-lg transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{uploading ? '上传中...' : '上传'}</button>
         </form>
       </div>
@@ -130,12 +161,12 @@ export default function AdminDownloadsPage() {
           待审核文件
           {pendingCount > 0 && <span className="ml-2 inline-flex items-center justify-center w-7 h-7 rounded-full text-[16px] font-medium text-white" style={{ background: 'var(--color-error)' }}>{pendingCount}</span>}
         </h2>
-        <FileList key={`pending-${refreshKey}`} filterStatus="pending" showUploader onApprove={handleApprove} onReject={handleReject} />
+        <FileList key={`pending-${refreshKey}`} filterStatus="pending" showUploader showTags onApprove={handleApprove} onReject={handleReject} />
       </div>
 
       {/* 所有文件 */}
       <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>所有文件</h2>
-      <FileList key={`all-${refreshKey}`} showUploader />
+      <FileList key={`all-${refreshKey}`} showUploader showTags />
     </div>
   );
 }

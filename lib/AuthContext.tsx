@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { createClient } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 
@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const fetchProfile = useCallback(async (userId: string) => {
     const { data } = await supabase
@@ -49,9 +49,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabase, fetchProfile]);
 
-  // onAuthStateChange 会在挂载时自动触发 INITIAL_SESSION，无需单独调用 getUser()
+  // 初始化：先 getUser 快照，再监听变化
   useEffect(() => {
     let mounted = true;
+
+    const init = async () => {
+      try {
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        if (!mounted) return;
+        if (currentUser) {
+          setUser(currentUser);
+          await fetchProfile(currentUser.id);
+        } else {
+          setUser(null);
+          setProfile(null);
+        }
+      } catch {
+        if (mounted) { setUser(null); setProfile(null); }
+      }
+      if (mounted) setLoading(false);
+    };
+    init();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
@@ -62,7 +80,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         setProfile(null);
       }
-      setLoading(false);
     });
 
     return () => {

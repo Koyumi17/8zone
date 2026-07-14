@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
@@ -11,10 +11,14 @@ import FileList from '@/components/FileList';
 const FORBIDDEN_VIDEO = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'm4v', '3gp'];
 const FORBIDDEN_ARCHIVE = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab', 'arj'];
 
-export default function DownloadsPage() {
+type Tag = { id: number; name: string; is_admin_only: boolean };
+
+function DownloadsContent() {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTag = searchParams.get('tag');
   const supabase = createClient();
 
   const [showUpload, setShowUpload] = useState(false);
@@ -23,6 +27,16 @@ export default function DownloadsPage() {
   const [dragOver, setDragOver] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState('');
+
+  // 标签
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const [tagRequestName, setTagRequestName] = useState('');
+  const [tagRequestMsg, setTagRequestMsg] = useState('');
+
+  useEffect(() => {
+    supabase.from('tags').select('*').order('name').then(({ data }) => setTags(data || []));
+  }, [supabase]);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,15 +54,24 @@ export default function DownloadsPage() {
     const { error: uploadErr } = await supabase.storage.from('downloads').upload(filePath, file);
     if (uploadErr) { setUploadError(`上传失败: ${uploadErr.message}`); setUploading(false); return; }
     const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
-    const { error: dbError } = await supabase.from('downloads').insert({
+    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({
       file_name: file.name,
       file_url: urlData.publicUrl,
       uploaded_by: user.id,
       status: 'pending',
-    });
+    }).select('id').single();
     if (dbError) { setUploadError(`提交失败: ${dbError.message}`); setUploading(false); return; }
+
+    // 保存标签
+    if (selectedTags.length > 0 && inserted) {
+      await supabase.from('download_tags').insert(
+        selectedTags.map(tagId => ({ download_id: inserted.id, tag_id: tagId }))
+      );
+    }
+
     setUploadSuccess('文件已提交，等待管理员审核');
     setFile(null);
+    setSelectedTags([]);
     setShowUpload(false);
     setUploading(false);
 
@@ -64,6 +87,20 @@ export default function DownloadsPage() {
         }, token);
       }
     }
+  };
+
+  const toggleTag = (tagId: number) => {
+    setSelectedTags(prev => prev.includes(tagId) ? prev.filter(id => id !== tagId) : [...prev, tagId]);
+  };
+
+  const requestTag = async () => {
+    const name = tagRequestName.trim();
+    if (!name || !user) return;
+    if (!window.confirm(`确定请求添加标签 #${name} 吗？`)) return;
+    const { error: reqError } = await supabase.from('tag_requests').insert({ name, requested_by: user.id });
+    if (reqError) { setTagRequestMsg(reqError.message.includes('duplicate') ? '该标签已存在或已请求' : reqError.message); return; }
+    setTagRequestName('');
+    setTagRequestMsg('标签请求已提交，等待管理员审核');
   };
 
   const inputClass = "w-full px-4 py-3 text-[20px] transition-all duration-200";
@@ -114,6 +151,40 @@ export default function DownloadsPage() {
             </div>
             {uploadError && <p className="text-[20px] text-red-500">{uploadError}</p>}
             {uploadSuccess && <p className="text-[20px]" style={{ color: 'var(--color-accent)' }}>{uploadSuccess}</p>}
+
+            {/* 标签选择 */}
+            <div className="p-3" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+              <p className="text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>标签（已选 {selectedTags.length}）</p>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {tags.map(tag => {
+                  const disabled = tag.is_admin_only && !isAdmin;
+                  return (
+                    <button type="button" key={tag.id}
+                      onClick={() => !disabled && toggleTag(tag.id)}
+                      disabled={disabled}
+                      className="px-2.5 py-1 text-[20px] transition-colors duration-200"
+                      style={{
+                        background: selectedTags.includes(tag.id) ? 'var(--color-accent)' : 'var(--color-canvas)',
+                        color: selectedTags.includes(tag.id) ? 'white' : tag.is_admin_only ? 'var(--color-error)' : 'var(--color-body)',
+                        border: `1px solid ${tag.is_admin_only ? 'var(--color-error)' : 'var(--color-hairline)'}`,
+                        opacity: disabled ? 0.4 : 1,
+                        cursor: disabled ? 'not-allowed' : 'pointer',
+                      }}
+                    >#{tag.name}</button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 pt-2" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+                <input type="text" value={tagRequestName} onChange={(e) => setTagRequestName(e.target.value)}
+                  className="flex-1 px-3 py-1.5 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
+                  placeholder="请求新标签..." />
+                <button type="button" onClick={requestTag} disabled={!tagRequestName.trim()}
+                  className="px-3 py-1.5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50"
+                  style={{ background: 'var(--color-muted)' }}>请求</button>
+              </div>
+              {tagRequestMsg && <p className="text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
+            </div>
+
             <button type="submit" disabled={uploading || !file} className="px-6 py-2 text-[20px] font-medium text-white rounded-lg transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>
               {uploading ? '上传中...' : '提交审核'}
             </button>
@@ -121,7 +192,42 @@ export default function DownloadsPage() {
         </div>
       )}
 
-      <FileList />
+      {/* 标签过滤栏 */}
+      <div className="flex flex-wrap gap-2 mb-8">
+        <Link href="/downloads" className={`px-3 py-1 text-[20px] font-medium transition-colors duration-200 ${!activeTag ? 'text-white' : ''}`}
+          style={{ background: !activeTag ? 'var(--color-accent)' : 'var(--color-surface)', color: !activeTag ? 'white' : 'var(--color-body)', border: '1px solid var(--color-hairline)' }}
+        >全部</Link>
+        {tags.map(tag => {
+          const isActive = activeTag === tag.name;
+          return (
+            <Link key={tag.id} href={isActive ? '/downloads' : `/downloads?tag=${encodeURIComponent(tag.name)}`}
+              className="px-3 py-1 text-[20px] font-medium transition-colors duration-200"
+              style={{
+                background: isActive ? 'var(--color-accent)' : 'var(--color-surface)',
+                color: isActive ? 'white' : tag.is_admin_only ? 'var(--color-error)' : 'var(--color-body)',
+                border: '1px solid var(--color-hairline)',
+              }}
+            >#{tag.name}</Link>
+          );
+        })}
+      </div>
+
+      {activeTag && (
+        <p className="text-[20px] mb-4" style={{ color: 'var(--color-muted)' }}>
+          标签：<span style={{ color: 'var(--color-accent)' }}>#{activeTag}</span>
+          <Link href="/downloads" className="ml-2 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>✕ 清除</Link>
+        </p>
+      )}
+
+      <FileList showTags filterTag={activeTag || undefined} />
     </div>
+  );
+}
+
+export default function DownloadsPage() {
+  return (
+    <Suspense fallback={<div className="max-w-3xl mx-auto px-6 py-24"><p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p></div>}>
+      <DownloadsContent />
+    </Suspense>
   );
 }

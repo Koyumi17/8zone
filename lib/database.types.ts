@@ -88,6 +88,11 @@ export interface DeveloperAllowlist {
   user_id: string;
 }
 
+export interface DownloadTag {
+  download_id: number;
+  tag_id: number;
+}
+
 // Enums / union types
 export type UserRole = 'user' | 'admin' | 'moderator';
 export type PostStatus = 'pending' | 'approved' | 'rejected';
