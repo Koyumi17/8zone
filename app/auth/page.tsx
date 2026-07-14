@@ -45,7 +45,7 @@ export default function AuthPage() {
       }
 
       // 设置 cookie
-      Cookies.set('site_access', data.token, { expires: 30, secure: true, sameSite: 'strict' });
+      Cookies.set('site_access', data.token, { expires: 30, path: '/', sameSite: 'lax' });
       window.location.href = '/';
     } catch {
       setError('网络错误，请稍后重试');
