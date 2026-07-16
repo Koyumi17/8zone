@@ -141,11 +141,8 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 公开页面：不需要登录就能访问
-  const publicPaths = ['/', '/forum', '/downloads', '/search', '/notice', '/dungeon', '/enter']
-  const isPublicPage = publicPaths.some(p => pathname === p || (p !== '/' && pathname.startsWith(p + '/'))) || pathname === '/'
-
-  if (!hasAccess && !isAuthPage && !isApiRoute && !isPublicPage) {
+  // 未登录：所有页面（除 /auth 和 /api）都跳转到 /auth
+  if (!hasAccess && !isAuthPage && !isApiRoute) {
     return NextResponse.redirect(new URL('/auth', request.url))
   }
 
