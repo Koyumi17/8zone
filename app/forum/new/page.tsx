@@ -92,7 +92,6 @@ export default function NewPostPage() {
 
     if (insertError) { setError(insertError.message); setLoading(false); submittingRef.current = false; return; }
 
-    // 保存标签
     if (selectedTags.length > 0 && postData) {
       await supabase.from('post_tags').insert(
         selectedTags.map(tagId => ({ post_id: postData.id, tag_id: tagId }))
@@ -128,7 +127,6 @@ export default function NewPostPage() {
     setVisibleTo(prev => prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]);
   };
 
-  // 指定可见范围只有1人时，自动设为审核员
   useEffect(() => {
     if (visibleTo.length === 1) {
       setReviewerId(visibleTo[0]);
@@ -138,31 +136,31 @@ export default function NewPostPage() {
   }, [visibleTo]);
 
   return (
-    <div className="max-w-2xl mx-auto px-6 py-24">
-      <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
-      <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>发布新帖</h1>
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
+      <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] md:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-8 sm:mb-10" style={{ color: 'var(--color-ink)' }}>发布新帖</h1>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
         <div>
-          <label className="block text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>标题</label>
-          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-4 py-3 text-[20px] transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="标题" maxLength={100} required />
+          <label className="block text-[16px] sm:text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>标题</label>
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="标题" maxLength={100} required />
         </div>
         <div>
-          <label className="block text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>内容</label>
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} className="w-full px-4 py-3 text-[20px] resize-none transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="内容（不超过10000字）" rows={10} maxLength={10000} required />
+          <label className="block text-[16px] sm:text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>内容</label>
+          <textarea value={content} onChange={(e) => setContent(e.target.value)} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="内容（不超过10000字）" rows={10} maxLength={10000} required />
         </div>
 
         {/* 标签 */}
-        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
-          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>标签（已选 {selectedTags.length}）</label>
-          <div className="flex flex-wrap gap-1.5 mb-3">
+        <div className="p-3 sm:p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[16px] sm:text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>标签（已选 {selectedTags.length}）</label>
+          <div className="flex flex-wrap gap-1 sm:gap-1.5 mb-3">
             {tags.map(tag => {
               const disabled = tag.is_admin_only && !isAdmin;
               return (
                 <button type="button" key={tag.id}
                   onClick={() => !disabled && toggleTag(tag.id)}
                   disabled={disabled}
-                  className="px-2.5 py-1 text-[20px] transition-colors duration-200"
+                  className="px-2 sm:px-2.5 py-1 text-[16px] sm:text-[20px] transition-colors duration-200"
                   style={{
                     background: selectedTags.includes(tag.id) ? 'var(--color-accent)' : 'var(--color-canvas)',
                     color: selectedTags.includes(tag.id) ? 'white' : tag.is_admin_only ? 'var(--color-error)' : 'var(--color-body)',
@@ -176,25 +174,24 @@ export default function NewPostPage() {
               );
             })}
           </div>
-          {/* 请求新标签 */}
           <div className="flex gap-2 pt-2" style={{ borderTop: '1px solid var(--color-hairline)' }}>
             <input type="text" value={tagRequestName} onChange={(e) => setTagRequestName(e.target.value)}
-              className="flex-1 px-3 py-1.5 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
+              className="flex-1 px-2 sm:px-3 py-1.5 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
               placeholder="请求新标签..." />
             <button type="button" onClick={requestTag} disabled={!tagRequestName.trim()}
-              className="px-3 py-1.5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50"
+              className="px-2 sm:px-3 py-1.5 text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50"
               style={{ background: 'var(--color-muted)' }}>请求</button>
           </div>
-          {tagRequestMsg && <p className="text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
+          {tagRequestMsg && <p className="text-[14px] sm:text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
         </div>
 
         {/* 板块选择 */}
-        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
-          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>所属板块</label>
+        <div className="p-3 sm:p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[16px] sm:text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>所属板块</label>
           <select
             value={selectedBoardId ?? ''}
             onChange={(e) => setSelectedBoardId(e.target.value ? Number(e.target.value) : null)}
-            className="w-full px-4 py-2 text-[20px]"
+            className="w-full px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]"
             style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
           >
             <option value="">不归类（仅显示在"全部"）</option>
@@ -202,27 +199,27 @@ export default function NewPostPage() {
               <option key={board.id} value={board.id}>{board.name}</option>
             ))}
           </select>
-          <p className="text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>选择板块后，帖子将在对应板块中显示；如不选择，仅显示在"全部"视图中</p>
+          <p className="text-[14px] sm:text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>选择板块后，帖子将在对应板块中显示；如不选择，仅显示在"全部"视图中</p>
         </div>
 
         {/* 私密设置 */}
-        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
-          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>私密设置</label>
-          <select value={privacyType} onChange={(e) => setPrivacyType(e.target.value)} className="w-full px-4 py-2 text-[20px] mb-3" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
+        <div className="p-3 sm:p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[16px] sm:text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>私密设置</label>
+          <select value={privacyType} onChange={(e) => setPrivacyType(e.target.value)} className="w-full px-3 sm:px-4 py-2 text-[16px] sm:text-[20px] mb-3" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
             {PRIVACY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           {privacyType === 'key_protected' && (
             <div className="mt-2">
-              <label className="block text-[20px] mb-1" style={{ color: 'var(--color-body)' }}>访问密钥</label>
-              <input type="text" value={accessKey} onChange={(e) => setAccessKey(e.target.value)} className="w-full px-3 py-2 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="设置密钥，读者需输入才能查看" />
+              <label className="block text-[14px] sm:text-[20px] mb-1" style={{ color: 'var(--color-body)' }}>访问密钥</label>
+              <input type="text" value={accessKey} onChange={(e) => setAccessKey(e.target.value)} className="w-full px-3 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="设置密钥，读者需输入才能查看" />
             </div>
           )}
           {privacyType === 'restricted' && (
             <div className="mt-2">
-              <label className="block text-[20px] mb-2" style={{ color: 'var(--color-body)' }}>选择可见成员（已选 {visibleTo.length} 人）</label>
+              <label className="block text-[14px] sm:text-[20px] mb-2" style={{ color: 'var(--color-body)' }}>选择可见成员（已选 {visibleTo.length} 人）</label>
               <div className="max-h-48 overflow-y-auto space-y-1 p-2" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
                 {allUsers.filter(u => u.id !== user?.id).map(u => (
-                  <label key={u.id} className="flex items-center gap-2 py-1 px-2 cursor-pointer text-[20px]" style={{ color: 'var(--color-ink)' }}>
+                  <label key={u.id} className="flex items-center gap-2 py-1 px-2 cursor-pointer text-[16px] sm:text-[20px]" style={{ color: 'var(--color-ink)' }}>
                     <input type="checkbox" checked={visibleTo.includes(u.id)} onChange={() => toggleUser(u.id)} className="w-4 h-4" />{u.username}
                   </label>
                 ))}
@@ -232,27 +229,27 @@ export default function NewPostPage() {
         </div>
 
         {/* 审核员 */}
-        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
-          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>审核员</label>
+        <div className="p-3 sm:p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[16px] sm:text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>审核员</label>
           {visibleTo.length === 1 ? (
             <>
-              <p className="text-[20px] font-medium" style={{ color: 'var(--color-accent)' }}>
+              <p className="text-[16px] sm:text-[20px] font-medium" style={{ color: 'var(--color-accent)' }}>
                 {allUsers.find(u => u.id === visibleTo[0])?.username || '指定用户'}
               </p>
-              <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>指定可见范围仅一人时，自动由其审核</p>
+              <p className="text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>指定可见范围仅一人时，自动由其审核</p>
             </>
           ) : (
-            <select value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} className="w-full px-4 py-2 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
+            <select value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} className="w-full px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
               <option value="random">随机分配</option>
               {reviewers.map(r => <option key={r.id} value={r.id}>{r.username}</option>)}
             </select>
           )}
         </div>
 
-        {error && <p className="text-[20px] text-red-500">{error}</p>}
+        {error && <p className="text-[14px] sm:text-[20px] text-red-500">{error}</p>}
         <div className="flex gap-3 pt-2">
-          <button type="submit" disabled={loading} className="inline-flex items-center justify-center h-10 px-5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{loading ? '发布中...' : '发布'}</button>
-          <button type="button" onClick={() => router.back()} className="inline-flex items-center justify-center h-10 px-5 text-[20px] font-medium transition-colors duration-200" style={{ color: 'var(--color-ink)', border: '1px solid var(--color-hairline)' }}>取消</button>
+          <button type="submit" disabled={loading} className="inline-flex items-center justify-center h-8 sm:h-10 px-4 sm:px-5 text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{loading ? '发布中...' : '发布'}</button>
+          <button type="button" onClick={() => router.back()} className="inline-flex items-center justify-center h-8 sm:h-10 px-4 sm:px-5 text-[16px] sm:text-[20px] font-medium transition-colors duration-200" style={{ color: 'var(--color-ink)', border: '1px solid var(--color-hairline)' }}>取消</button>
         </div>
       </form>
     </div>

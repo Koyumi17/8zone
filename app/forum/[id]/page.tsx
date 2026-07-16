@@ -44,7 +44,6 @@ export default function PostDetailPage() {
   const currentUserId = user?.id; const currentUsername = currentProfile?.username || null; const currentAvatar = currentProfile?.avatar_url || null;
   const supabase = createClient(); const postId = params.id;
 
-  // 获取板块列表
   useEffect(() => {
     const fetchBoards = async () => {
       const { data } = await supabase.from('forum_boards').select('id, name, slug').order('display_order');
@@ -55,7 +54,6 @@ export default function PostDetailPage() {
 
   useEffect(() => {
     const fetchData = async () => {
-      // 获取帖子（包括待审核的，如果是自己的）
       let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, access_key, visible_to, board_id').eq('id', postId);
       if (!user?.id) {
         query = query.eq('status', 'approved');
@@ -65,7 +63,6 @@ export default function PostDetailPage() {
       const { data: postData, error: postError } = await query.single();
       if (postError || !postData) { router.push('/forum'); return; }
 
-      // 隐私检查
       const isAuthor = user?.id === postData.author_id;
       if (!isAuthor && !isAdmin) {
         if (postData.privacy_type === 'self_only') {
@@ -88,7 +85,6 @@ export default function PostDetailPage() {
       const score = scoreData.data?.reduce((acc: number, v: { vote_value: number }) => acc + v.vote_value, 0) || 0;
       setPost({ ...postData, author_username: profileData?.username || '未知用户', score, user_vote: userVoteData.data?.vote_value || null });
 
-      // 密钥检查
       if (postData.privacy_type === 'key_protected' && !isAuthor && !isAdmin && postData.access_key) {
         setKeyVerified(false);
       } else {
@@ -125,42 +121,38 @@ export default function PostDetailPage() {
   };
 
   if (loading) return (
-    <div className="max-w-3xl mx-auto px-6 py-24"><div className="animate-pulse space-y-4"><div className="h-4 w-16" style={{ background: 'var(--color-hairline)' }} /><div className="p-8 space-y-4" style={{ background: 'var(--color-surface)' }}><div className="h-8 w-2/3" style={{ background: 'var(--color-hairline)' }} /><div className="h-4 w-48" style={{ background: 'var(--color-canvas)' }} /><div className="space-y-2 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-3/4" style={{ background: 'var(--color-canvas)' }} /></div></div></div></div>
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24"><div className="animate-pulse space-y-4"><div className="h-4 w-16" style={{ background: 'var(--color-hairline)' }} /><div className="p-4 sm:p-8 space-y-4" style={{ background: 'var(--color-surface)' }}><div className="h-8 w-2/3" style={{ background: 'var(--color-hairline)' }} /><div className="h-4 w-48" style={{ background: 'var(--color-canvas)' }} /><div className="space-y-2 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-3/4" style={{ background: 'var(--color-canvas)' }} /></div></div></div></div>
   );
 
-  // 访问被拒绝
   if (accessDenied && !keyVerified && post?.privacy_type !== 'key_protected') {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-24 text-center">
-        <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
-        <div className="py-24">
-          <span className="text-5xl mb-4 block">🔒</span>
-          <p className="text-[24px] font-medium" style={{ color: 'var(--color-ink)' }}>{accessDenied}</p>
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">
+        <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
+        <div className="py-16 sm:py-24">
+          <span className="text-4xl sm:text-5xl mb-4 block">🔒</span>
+          <p className="text-[20px] sm:text-[24px] font-medium" style={{ color: 'var(--color-ink)' }}>{accessDenied}</p>
         </div>
       </div>
     );
   }
 
-  // 密钥解锁界面
   if (post && post.privacy_type === 'key_protected' && !keyVerified) {
     return (
-      <div className="max-w-lg mx-auto px-6 py-24 text-center">
-        <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-12 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
-        <span className="text-5xl mb-4 block">🔒</span>
-        <h1 className="font-[family-name:var(--font-heading)] text-[28px] font-normal mb-2" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
-        <p className="text-[20px] mb-6" style={{ color: 'var(--color-muted)' }}>此帖子需要密钥才能查看</p>
+      <div className="max-w-lg mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">
+        <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-8 sm:mb-12 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
+        <span className="text-4xl sm:text-5xl mb-4 block">🔒</span>
+        <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] font-normal mb-2" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
+        <p className="text-[16px] sm:text-[20px] mb-4 sm:mb-6" style={{ color: 'var(--color-muted)' }}>此帖子需要密钥才能查看</p>
         <div className="flex gap-2">
-          <input type="text" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') verifyKey(); }} className="flex-1 px-4 py-2 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="输入密钥" />
-          <button onClick={verifyKey} className="px-6 py-2 text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>解锁</button>
+          <input type="text" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') verifyKey(); }} className="flex-1 px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="输入密钥" />
+          <button onClick={verifyKey} className="px-4 sm:px-6 py-2 text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>解锁</button>
         </div>
-        {accessDenied && <p className="text-[20px] mt-3 text-red-500">{accessDenied}</p>}
+        {accessDenied && <p className="text-[16px] sm:text-[20px] mt-3 text-red-500">{accessDenied}</p>}
       </div>
     );
   }
 
   if (!post) return null;
-
-  // --- 正常帖子展示（以下同原版） ---
 
   const getAccessToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };
   const handlePostVote = async (value: 1 | -1) => { if (!currentUserId || !post) { router.push('/auth'); return; } const cv = post.user_vote; let nv: number | null = value; if (cv === value) nv = null; const os = post.score || 0; const ov = post.user_vote; setPost({ ...post, score: os + ((nv || 0) - (ov || 0)), user_vote: nv }); if (nv === null) { await supabase.from('post_votes').delete().eq('post_id', post.id).eq('user_id', currentUserId); } else { await supabase.from('post_votes').upsert({ post_id: post.id, user_id: currentUserId, vote_value: nv }, { onConflict: 'post_id, user_id' }); if (post.author_id !== currentUserId) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: nv === 1 ? 'post_like' : 'post_dislike', title: `有人${nv === 1 ? '点赞' : '差评'}了你的帖子`, content: `你的帖子《${post.title}》收到了一个${nv === 1 ? '点赞' : '差评'}`, link: `/forum/${post.id}` }, token); } } };
@@ -174,129 +166,128 @@ export default function PostDetailPage() {
   const handleDeleteComment = async (commentId: number) => { if (!user) return; if (!await verifySecurityAction(user.id)) return; await supabase.from('post_comments').delete().eq('id', commentId); setComments(comments.filter(c => c.id !== commentId)); };
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
-      <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
 
-      <article className="p-8 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-        <div className="flex items-center gap-3 mb-6">
-          <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] font-normal tracking-[-0.02em] leading-[1.15]" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
-          {post.privacy_type === 'key_protected' && <span className="text-[20px]" title="密钥保护">🔒</span>}
-          {post.privacy_type === 'self_only' && <span className="text-[20px]" title="仅自己可见">👁️</span>}
-          {post.privacy_type === 'restricted' && <span className="text-[20px]" title="指定可见">👥</span>}
+      <article className="p-4 sm:p-8 mb-6 sm:mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+        <div className="flex items-center gap-3 mb-4 sm:mb-6">
+          <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] md:text-[36px] font-normal tracking-[-0.02em] leading-[1.15]" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
+          {post.privacy_type === 'key_protected' && <span className="text-[16px] sm:text-[20px]" title="密钥保护">🔒</span>}
+          {post.privacy_type === 'self_only' && <span className="text-[16px] sm:text-[20px]" title="仅自己可见">👁️</span>}
+          {post.privacy_type === 'restricted' && <span className="text-[16px] sm:text-[20px]" title="指定可见">👥</span>}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[20px] mb-8 pb-8" style={{ color: 'var(--color-muted)', borderBottom: '1px solid var(--color-hairline)' }}>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[14px] sm:text-[20px] mb-6 sm:mb-8 pb-6 sm:pb-8" style={{ color: 'var(--color-muted)', borderBottom: '1px solid var(--color-hairline)' }}>
           <button onClick={() => router.push(`/profile/${post.author_id}`)} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</button>
           <span>·</span><span>{new Date(post.created_at).toLocaleString('zh-CN')}</span>
-          {post.status === 'pending' && <><span>·</span><span className="px-2 py-0.5 text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span></>}
+          {post.status === 'pending' && <><span>·</span><span className="px-2 py-0.5 text-[14px] sm:text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span></>}
           {post.board_id && boards.find(b => b.id === post.board_id) && (
-            <><span>·</span><button onClick={() => { const b = boards.find(b2 => b2.id === post.board_id); if (b) router.push(`/forum?board=${b.slug}`); }} className="px-1.5 py-0.5 text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}>{boards.find(b => b.id === post.board_id)?.name}</button></>
+            <><span>·</span><button onClick={() => { const b = boards.find(b2 => b2.id === post.board_id); if (b) router.push(`/forum?board=${b.slug}`); }} className="px-1.5 py-0.5 text-[14px] sm:text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}>{boards.find(b => b.id === post.board_id)?.name}</button></>
           )}
           {(currentUserId === post.author_id || isAdmin) && <><span>·</span><button onClick={handleDeletePost} className="text-red-500 hover:text-red-600 font-medium transition-colors duration-200">删除</button></>}
           {currentUserId && currentUserId !== post.author_id && <><span>·</span><button onClick={() => setReportTarget({ type: 'post', id: post.id })} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button></>}
         </div>
-        {/* 举报弹窗 */}
         {reportTarget && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)' }} onClick={() => setReportTarget(null)}>
-            <div className="p-6 rounded-xl shadow-2xl w-full max-w-sm animate-modal" style={{ background: 'var(--color-canvas)' }} onClick={e => e.stopPropagation()}>
-              <h3 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>举报</h3>
-              <textarea value={reportReason} onChange={e => setReportReason(e.target.value)} className="w-full px-3 py-2 text-[20px] resize-none mb-3" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="举报原因..." rows={3} />
+            <div className="p-4 sm:p-6 rounded-xl shadow-2xl w-full max-w-sm animate-modal" style={{ background: 'var(--color-canvas)' }} onClick={e => e.stopPropagation()}>
+              <h3 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>举报</h3>
+              <textarea value={reportReason} onChange={e => setReportReason(e.target.value)} className="w-full px-3 py-2 text-[16px] sm:text-[20px] resize-none mb-3" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="举报原因..." rows={3} />
               <div className="flex gap-2">
-                <button onClick={handleReport} disabled={!reportReason.trim()} className="px-4 py-1.5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-error)' }}>提交举报</button>
-                <button onClick={() => { setReportTarget(null); setReportReason(''); }} className="px-4 py-1.5 text-[20px] transition-colors duration-200" style={{ color: 'var(--color-muted)' }}>取消</button>
+                <button onClick={handleReport} disabled={!reportReason.trim()} className="px-3 sm:px-4 py-1.5 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-error)' }}>提交举报</button>
+                <button onClick={() => { setReportTarget(null); setReportReason(''); }} className="px-3 sm:px-4 py-1.5 text-[14px] sm:text-[20px] transition-colors duration-200" style={{ color: 'var(--color-muted)' }}>取消</button>
               </div>
             </div>
           </div>
         )}
         <div className="relative">
-          <div className={`font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}>{post.content}</div>
+          <div className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}>{post.content}</div>
           {post.content.length > 300 && (
-            <button onClick={() => setContentExpanded(!contentExpanded)} className="text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-8" style={{ color: 'var(--color-accent)' }}>
+            <button onClick={() => setContentExpanded(!contentExpanded)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-6 sm:mb-8" style={{ color: 'var(--color-accent)' }}>
               {contentExpanded ? '收起' : '展开全文'}
             </button>
           )}
-          {post.content.length <= 300 && <div className="mb-8" />}
+          {post.content.length <= 300 && <div className="mb-6 sm:mb-8" />}
         </div>
-        <div className="flex items-center gap-3 pt-6" style={{ borderTop: '1px solid var(--color-hairline)' }}>
-          <button onClick={() => handlePostVote(1)} className="px-4 py-2 text-[20px] font-medium transition-colors duration-200" style={post.user_vote === 1 ? { background: 'var(--color-accent)', color: 'white' } : { background: 'var(--color-surface)', color: 'var(--color-body)' }}>好评</button>
-          <button onClick={() => handlePostVote(-1)} className="px-4 py-2 text-[20px] font-medium transition-colors duration-200" style={post.user_vote === -1 ? { background: 'var(--color-error)', color: 'white' } : { background: 'var(--color-surface)', color: 'var(--color-body)' }}>差评</button>
-          <span className="ml-auto text-[20px]" style={{ color: 'var(--color-muted)' }}>得分 <span className="font-medium" style={{ color: 'var(--color-ink)' }}>{post.score ?? 0}</span></span>
+        <div className="flex items-center gap-2 sm:gap-3 pt-4 sm:pt-6" style={{ borderTop: '1px solid var(--color-hairline)' }}>
+          <button onClick={() => handlePostVote(1)} className="px-3 sm:px-4 py-1.5 sm:py-2 text-[14px] sm:text-[20px] font-medium transition-colors duration-200" style={post.user_vote === 1 ? { background: 'var(--color-accent)', color: 'white' } : { background: 'var(--color-surface)', color: 'var(--color-body)' }}>好评</button>
+          <button onClick={() => handlePostVote(-1)} className="px-3 sm:px-4 py-1.5 sm:py-2 text-[14px] sm:text-[20px] font-medium transition-colors duration-200" style={post.user_vote === -1 ? { background: 'var(--color-error)', color: 'white' } : { background: 'var(--color-surface)', color: 'var(--color-body)' }}>差评</button>
+          <span className="ml-auto text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>得分 <span className="font-medium" style={{ color: 'var(--color-ink)' }}>{post.score ?? 0}</span></span>
         </div>
       </article>
 
-      <section className="p-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-        <h2 className="font-[family-name:var(--font-heading)] text-[20px] font-medium mb-6" style={{ color: 'var(--color-ink)' }}>评论 ({comments.length})</h2>
+      <section className="p-4 sm:p-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+        <h2 className="font-[family-name:var(--font-heading)] text-[18px] sm:text-[20px] font-medium mb-4 sm:mb-6" style={{ color: 'var(--color-ink)' }}>评论 ({comments.length})</h2>
         {currentUserId ? (
-          <form onSubmit={handleSubmitComment} className="mb-8">
-            <textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitComment(); } }} className="w-full px-4 py-3 text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的评论...（Enter 发送 · Alt+Enter 换行）" rows={3} maxLength={2000} required />
+          <form onSubmit={handleSubmitComment} className="mb-6 sm:mb-8">
+            <textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitComment(); } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的评论...（Enter 发送 · Alt+Enter 换行）" rows={3} maxLength={2000} required />
             <div className="flex justify-between items-center mb-2">
-              <span className="text-[20px]" style={{ color: newComment.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{newComment.length}/2000</span>
-              <button type="submit" disabled={submitting || newComment.length > 2000} className="inline-flex items-center justify-center h-10 px-5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{submitting ? '发表中...' : '发表评论'}</button>
+              <span className="text-[14px] sm:text-[20px]" style={{ color: newComment.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{newComment.length}/2000</span>
+              <button type="submit" disabled={submitting || newComment.length > 2000} className="inline-flex items-center justify-center h-8 sm:h-10 px-4 sm:px-5 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{submitting ? '发表中...' : '发表评论'}</button>
             </div>
           </form>
         ) : (
-          <div className="mb-8 text-center text-[20px] py-6" style={{ background: 'var(--color-surface)', color: 'var(--color-muted)' }}><Link href="/auth" className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>登录</Link> 后即可发表评论</div>
+          <div className="mb-6 sm:mb-8 text-center text-[16px] sm:text-[20px] py-4 sm:py-6" style={{ background: 'var(--color-surface)', color: 'var(--color-muted)' }}><Link href="/auth" className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>登录</Link> 后即可发表评论</div>
         )}
-        {comments.length === 0 ? <p className="text-center text-[20px] py-8" style={{ color: 'var(--color-muted)' }}>暂无评论</p> : (() => {
+        {comments.length === 0 ? <p className="text-center text-[16px] sm:text-[20px] py-6 sm:py-8" style={{ color: 'var(--color-muted)' }}>暂无评论</p> : (() => {
           const topLevel = comments.filter(c => !c.parent_id);
           const getReplies = (parentId: number) => comments.filter(c => c.parent_id === parentId).sort((a, b) => (b.score || 0) - (a.score || 0) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
           return (
-          <div className="space-y-5">
+          <div className="space-y-4 sm:space-y-5">
             {topLevel.map((c) => {
               const replies = getReplies(c.id);
               const showAll = expandedParents.has(c.id);
               const visibleReplies = showAll ? replies : replies.slice(0, 3);
               const hiddenCount = replies.length - 3;
               return (
-              <div key={c.id} className="pb-5" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-                <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className="text-[16px] sm:text-[20px] font-medium" style={{ color: 'var(--color-ink)' }}>{c.author_username}</span><span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(c.created_at).toLocaleString('zh-CN')}</span></div>{(isAdmin || currentUserId === c.author_id) && <button onClick={() => handleDeleteComment(c.id)} className="text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}
-{(currentUserId && currentUserId !== c.author_id) && <button onClick={() => setReportTarget({ type: 'comment', id: c.id })} className="text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div>
+              <div key={c.id} className="pb-4 sm:pb-5" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
+                <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className="text-[14px] sm:text-[20px] font-medium" style={{ color: 'var(--color-ink)' }}>{c.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(c.created_at).toLocaleString('zh-CN')}</span></div>{(isAdmin || currentUserId === c.author_id) && <button onClick={() => handleDeleteComment(c.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}
+  {(currentUserId && currentUserId !== c.author_id) && <button onClick={() => setReportTarget({ type: 'comment', id: c.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div>
                 {c.content.length > 150 && !expandedComments.has(c.id) ? (
                   <>
-                    <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{c.content}</p>
-                    <button onClick={() => toggleComment(c.id)} className="text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{c.content}</p>
+                    <button onClick={() => toggleComment(c.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
                   </>
                 ) : (
                   <>
-                    <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{c.content}</p>
-                    {c.content.length > 150 && <button onClick={() => toggleComment(c.id)} className="text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{c.content}</p>
+                    {c.content.length > 150 && <button onClick={() => toggleComment(c.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
                   </>
                 )}
-                <div className="flex items-center gap-2 mb-2">
-                  <button onClick={() => handleCommentVote(c.id, 1)} className="text-[20px] px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{c.score && c.score > 0 ? ` ${c.score}` : ''}</button>
-                  <button onClick={() => handleCommentVote(c.id, -1)} className="text-[20px] px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{c.score && c.score < 0 ? ` ${Math.abs(c.score)}` : ''}</button>
-                  {currentUserId && <button onClick={() => { setReplyTo(replyTo === c.id ? null : c.id); setReplyContent(''); }} className="text-[20px] px-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>{replyTo === c.id ? '取消回复' : '回复'}</button>}
+                <div className="flex items-center gap-1 sm:gap-2 mb-2">
+                  <button onClick={() => handleCommentVote(c.id, 1)} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{c.score && c.score > 0 ? ` ${c.score}` : ''}</button>
+                  <button onClick={() => handleCommentVote(c.id, -1)} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{c.score && c.score < 0 ? ` ${Math.abs(c.score)}` : ''}</button>
+                  {currentUserId && <button onClick={() => { setReplyTo(replyTo === c.id ? null : c.id); setReplyContent(''); }} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>{replyTo === c.id ? '取消回复' : '回复'}</button>}
                 </div>
                 {visibleReplies.map(r => (
-                  <div key={r.id} className="ml-6 pl-4 py-2 mb-2" style={{ borderLeft: '2px solid var(--color-hairline)' }}>
-                    <div className="flex items-center gap-2 mb-1"><span className="text-[16px] font-medium" style={{ color: 'var(--color-ink)' }}>{r.author_username}</span><span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(r.created_at).toLocaleString('zh-CN')}</span>{(isAdmin || currentUserId === r.author_id) && <button onClick={() => handleDeleteComment(r.id)} className="text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200 ml-auto">删除</button>}</div>
+                  <div key={r.id} className="ml-4 sm:ml-6 pl-3 sm:pl-4 py-2 mb-2" style={{ borderLeft: '2px solid var(--color-hairline)' }}>
+                    <div className="flex items-center gap-2 mb-1"><span className="text-[14px] sm:text-[16px] font-medium" style={{ color: 'var(--color-ink)' }}>{r.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(r.created_at).toLocaleString('zh-CN')}</span>{(isAdmin || currentUserId === r.author_id) && <button onClick={() => handleDeleteComment(r.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200 ml-auto">删除</button>}</div>
                     {r.content.length > 150 && !expandedComments.has(r.id) ? (
                       <>
-                        <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{r.content}</p>
-                        <button onClick={() => toggleComment(r.id)} className="text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
+                        <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{r.content}</p>
+                        <button onClick={() => toggleComment(r.id)} className="text-[14px] sm:text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
                       </>
                     ) : (
                       <>
-                        <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{r.content}</p>
-                        {r.content.length > 150 && <button onClick={() => toggleComment(r.id)} className="text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
+                        <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{r.content}</p>
+                        {r.content.length > 150 && <button onClick={() => toggleComment(r.id)} className="text-[14px] sm:text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
                       </>
                     )}
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => handleCommentVote(r.id, 1)} className="text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{r.score && r.score > 0 ? ` ${r.score}` : ''}</button>
-                      <button onClick={() => handleCommentVote(r.id, -1)} className="text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{r.score && r.score < 0 ? ` ${Math.abs(r.score)}` : ''}</button>
+                    <div className="flex items-center gap-1 sm:gap-2">
+                      <button onClick={() => handleCommentVote(r.id, 1)} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{r.score && r.score > 0 ? ` ${r.score}` : ''}</button>
+                      <button onClick={() => handleCommentVote(r.id, -1)} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{r.score && r.score < 0 ? ` ${Math.abs(r.score)}` : ''}</button>
                     </div>
                   </div>
                 ))}
                 {hiddenCount > 0 && (
-                  <button onClick={() => toggleReplies(c.id)} className="ml-6 text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-2" style={{ color: 'var(--color-accent)' }}>
+                  <button onClick={() => toggleReplies(c.id)} className="ml-4 sm:ml-6 text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-2" style={{ color: 'var(--color-accent)' }}>
                     {showAll ? '收起回复' : `展开剩余 ${hiddenCount} 条回复`}
                   </button>
                 )}
                 {replyTo === c.id && (
-                  <div className="ml-6 mt-2">
-                    <textarea value={replyContent} onChange={(e) => setReplyContent(e.target.value)} className="w-full px-3 py-2 text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的回复..." rows={2} maxLength={2000} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitReply(replyTo!); } }} />
+                  <div className="ml-4 sm:ml-6 mt-2">
+                    <textarea value={replyContent} onChange={(e) => setReplyContent(e.target.value)} className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-[14px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的回复..." rows={2} maxLength={2000} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitReply(replyTo!); } }} />
                     <div className="flex items-center gap-2">
-                      <span className="text-[20px]" style={{ color: replyContent.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{replyContent.length}/2000</span>
-                      <button onClick={() => handleSubmitReply(c.id)} disabled={!replyContent.trim()} className="px-3 py-1 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>回复</button>
+                      <span className="text-[14px] sm:text-[20px]" style={{ color: replyContent.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{replyContent.length}/2000</span>
+                      <button onClick={() => handleSubmitReply(c.id)} disabled={!replyContent.trim()} className="px-3 py-1 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>回复</button>
                     </div>
                   </div>
                 )}

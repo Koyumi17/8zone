@@ -20,7 +20,7 @@ export default function GlobalSearch() {
   const getTypeLabel = (t: string) => { switch (t) { case 'post': return '帖子'; case 'download': return '下载'; case 'user': return '用户'; default: return ''; } };
 
   return (
-    <div ref={searchRef} className="relative flex-1 max-w-md mx-4">
+    <div ref={searchRef} className="relative w-full">
       <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={handleKeyDown} onFocus={() => query.length >= 2 && setShowResults(true)}
         placeholder="搜索帖子、文件、用户..." className="w-full px-4 py-2 text-[20px] transition-all duration-200"
         style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} />

@@ -39,7 +39,6 @@ function ForumContent() {
   const supabase = createClient();
   const { user } = useAuth();
 
-  // 获取板块列表
   useEffect(() => {
     const fetchBoards = async () => {
       const { data } = await supabase
@@ -80,9 +79,7 @@ function ForumContent() {
       ...post, author_username: usernameMap.get(post.author_id) || '未知用户',
       tags: tagMap.get(post.id) || [],
     }));
-    // 标签过滤
     if (activeTag) result = result.filter(p => p.tags?.some((t: { name: string }) => t.name === activeTag));
-    // 板块过滤
     if (activeBoard) {
       const targetBoard = boards.find(b => b.slug === activeBoard);
       if (targetBoard) result = result.filter(p => p.board_id === targetBoard.id);
@@ -106,10 +103,10 @@ function ForumContent() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-24">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
         <div className="space-y-4">
           {Array.from({ length: PAGE_SIZE }).map((_, i) => (
-            <div key={i} className="animate-pulse p-6" style={{ background: 'var(--color-surface)' }}>
+            <div key={i} className="animate-pulse p-4 sm:p-6" style={{ background: 'var(--color-surface)' }}>
               <div className="h-6 w-2/3 mb-3" style={{ background: 'var(--color-hairline)' }} />
               <div className="space-y-2"><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-1/2" style={{ background: 'var(--color-canvas)' }} /></div>
             </div>
@@ -120,12 +117,12 @@ function ForumContent() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
-      <a href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</a>
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      <a href="/" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</a>
 
       {/* 板块标签栏 */}
       {boards.length > 0 && (
-        <div className="flex overflow-x-auto gap-1.5 mb-8 pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+        <div className="flex overflow-x-auto gap-1.5 mb-6 sm:mb-8 pb-1 -mx-1 px-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
           <button
             onClick={() => {
               const params = new URLSearchParams(searchParams.toString());
@@ -133,7 +130,7 @@ function ForumContent() {
               params.delete('tag');
               router.push(`/forum?${params.toString()}`);
             }}
-            className="flex-shrink-0 px-4 py-2 text-[20px] font-medium rounded-full transition-all duration-200"
+            className="flex-shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 text-[16px] sm:text-[20px] font-medium rounded-full transition-all duration-200"
             style={{
               background: activeBoard === '' ? 'var(--color-accent)' : 'var(--color-surface)',
               color: activeBoard === '' ? 'white' : 'var(--color-body)',
@@ -151,7 +148,7 @@ function ForumContent() {
                 params.set('board', board.slug);
                 router.push(`/forum?${params.toString()}`);
               }}
-              className="flex-shrink-0 px-4 py-2 text-[20px] font-medium rounded-full transition-all duration-200"
+              className="flex-shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 text-[16px] sm:text-[20px] font-medium rounded-full transition-all duration-200"
               style={{
                 background: activeBoard === board.slug ? 'var(--color-accent)' : 'var(--color-surface)',
                 color: activeBoard === board.slug ? 'white' : 'var(--color-body)',
@@ -164,10 +161,10 @@ function ForumContent() {
         </div>
       )}
 
-      <div className="flex items-center justify-between mb-12">
+      <div className="flex items-center justify-between mb-8 sm:mb-12">
         <div>
-          <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>班级论坛</h1>
-          <p className="font-[family-name:var(--font-body)] text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>
+          <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] md:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>班级论坛</h1>
+          <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>
             南华初级三年第八联邦
             {activeBoard && (
               <span className="ml-2">
@@ -179,30 +176,30 @@ function ForumContent() {
           </p>
         </div>
         {user && (
-          <Link href="/forum/new" className="inline-flex items-center justify-center h-10 px-5 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>发帖</Link>
+          <Link href="/forum/new" className="inline-flex items-center justify-center h-8 sm:h-10 px-3 sm:px-5 rounded-lg text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>发帖</Link>
         )}
       </div>
 
       {posts.length === 0 ? (
-        <div className="text-center py-24"><p style={{ color: 'var(--color-muted)' }}>暂无帖子</p><p className="mt-1 text-[20px]" style={{ color: 'var(--color-muted)' }}>快来发布第一个帖子吧</p></div>
+        <div className="text-center py-16 sm:py-24"><p className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>暂无帖子</p><p className="mt-1 text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>快来发布第一个帖子吧</p></div>
       ) : (
         <AnimatedList className="space-y-3">
           {posts.map((post) => (
-            <Link key={post.id} href={`/forum/${post.id}`} className="block p-6 card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-              <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 inline-flex items-center gap-2" style={{ color: 'var(--color-ink)' }}>
+            <Link key={post.id} href={`/forum/${post.id}`} className="block p-4 sm:p-6 card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+              <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 inline-flex items-center gap-2" style={{ color: 'var(--color-ink)' }}>
                 {post.title}
-                {post.privacy_type === 'key_protected' && <span className="text-[18px]" title="密钥保护">🔒</span>}
-                {post.privacy_type === 'self_only' && <span className="text-[18px]" title="仅自己可见">👁️</span>}
-                {post.privacy_type === 'restricted' && <span className="text-[18px]" title="指定可见">👥</span>}
+                {post.privacy_type === 'key_protected' && <span className="text-[16px] sm:text-[18px]" title="密钥保护">🔒</span>}
+                {post.privacy_type === 'self_only' && <span className="text-[16px] sm:text-[18px]" title="仅自己可见">👁️</span>}
+                {post.privacy_type === 'restricted' && <span className="text-[16px] sm:text-[18px]" title="指定可见">👥</span>}
               </h2>
-              <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed line-clamp-2 mb-4 break-words" style={{ color: 'var(--color-body)' }}>{post.content}</p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[20px]" style={{ color: 'var(--color-muted)' }}>
+              <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed line-clamp-2 mb-3 sm:mb-4 break-words" style={{ color: 'var(--color-body)' }}>{post.content}</p>
+              <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>
                 <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</span>
-                <span className={post.tags && post.tags.length > 0 ? 'text-[20px]' : ''}>{new Date(post.created_at).toLocaleDateString('zh-CN')}</span>
-                {post.status === 'pending' && <span className="px-2 py-0.5 text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span>}
+                <span>{new Date(post.created_at).toLocaleDateString('zh-CN')}</span>
+                {post.status === 'pending' && <span className="px-2 py-0.5 text-[14px] sm:text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span>}
                 {post.board_id && (
                   <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); const board = boards.find(b => b.id === post.board_id); if (board) router.push(`/forum?board=${board.slug}`); }}
-                    className="px-1.5 py-0.5 text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
+                    className="px-1.5 py-0.5 text-[14px] sm:text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
                     style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}
                   >{boards.find(b => b.id === post.board_id)?.name}</span>
                 )}
@@ -210,7 +207,7 @@ function ForumContent() {
                   <span className="flex flex-wrap gap-1">
                     {post.tags.map(t => (
                       <span key={t.id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/forum?tag=${encodeURIComponent(t.name)}`); }}
-                        className="px-1.5 py-0.5 text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
+                        className="px-1.5 py-0.5 text-[14px] sm:text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
                         style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)', background: 'var(--color-surface)' }}
                       >#{t.name}</span>
                     ))}
@@ -222,9 +219,9 @@ function ForumContent() {
         </AnimatedList>
       )}
 
-      <div ref={loadMoreRef} className="py-16 text-center">
-        {loadingMore && <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>}
-        {!hasMore && posts.length > 0 && <p className="text-[20px]" style={{ color: 'var(--color-hairline)' }}>没有更多了</p>}
+      <div ref={loadMoreRef} className="py-12 sm:py-16 text-center">
+        {loadingMore && <p className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>}
+        {!hasMore && posts.length > 0 && <p className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-hairline)' }}>没有更多了</p>}
       </div>
     </div>
   );
@@ -232,7 +229,7 @@ function ForumContent() {
 
 export default function ForumPage() {
   return (
-    <Suspense fallback={<div className="max-w-3xl mx-auto px-6 py-24"><div className="space-y-4">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="animate-pulse p-6" style={{ background: 'var(--color-surface)' }}><div className="h-6 w-2/3 mb-3" style={{ background: 'var(--color-hairline)' }} /><div className="space-y-2"><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-1/2" style={{ background: 'var(--color-canvas)' }} /></div></div>)}</div></div>}>
+    <Suspense fallback={<div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24"><div className="space-y-4">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="animate-pulse p-4 sm:p-6" style={{ background: 'var(--color-surface)' }}><div className="h-6 w-2/3 mb-3" style={{ background: 'var(--color-hairline)' }} /><div className="space-y-2"><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-1/2" style={{ background: 'var(--color-canvas)' }} /></div></div>)}</div></div>}>
       <ForumContent />
     </Suspense>
   );
