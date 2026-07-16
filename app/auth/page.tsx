@@ -33,19 +33,21 @@ export default function AuthPage() {
         return;
       }
 
-      // Supabase 登录
+      // 先设置 site_access cookie（API 已验证密钥和邮箱匹配）
+      Cookies.set('site_access', data.token, { expires: 30, path: '/', sameSite: 'lax' });
+
+      // 尝试建立 Supabase 登录态
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
+
       if (signInError) {
-        setError(signInError.message);
-        setLoading(false);
-        return;
+        // Supabase 登录失败但密钥验证已通过 — 仍然允许进入
+        // 用户可能输错了密码，但 site_access cookie 已设置，允许浏览公开内容
+        console.warn('Supabase sign-in failed but key verified:', signInError.message);
       }
 
-      // 设置 cookie
-      Cookies.set('site_access', data.token, { expires: 30, path: '/', sameSite: 'lax' });
       window.location.href = '/';
     } catch {
       setError('网络错误，请稍后重试');

@@ -26,6 +26,39 @@ function getClientIp(request: NextRequest): string {
 }
 
 /**
+ * 解码 @supabase/ssr 的 base64url cookie 值。
+ * 格式：base64-<base64url-encoded-json>
+ * base64url 用 - 代替 +，用 _ 代替 /，且可能省略 = 填充。
+ */
+function fromBase64URL(str: string): string {
+  // base64url → 标准 base64
+  let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  // 补充 = 填充到 4 的倍数
+  while (base64.length % 4) base64 += '=';
+  // 在 Edge Runtime 中用 atob 解码
+  try {
+    return atob(base64);
+  } catch {
+    // 回退：手动解码（某些环境 atob 不可用）
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    let output = '';
+    for (let i = 0; i < base64.length; i += 4) {
+      const a = chars.indexOf(base64[i] ?? '=');
+      const b = chars.indexOf(base64[i + 1] ?? '=');
+      const c = chars.indexOf(base64[i + 2] ?? '=');
+      const d = chars.indexOf(base64[i + 3] ?? '=');
+      const b1 = (a << 2) | (b >> 4);
+      const b2 = ((b & 15) << 4) | (c >> 2);
+      const b3 = ((c & 3) << 6) | d;
+      if (base64[i + 1] !== '=') output += String.fromCharCode(b1);
+      if (base64[i + 2] !== '=') output += String.fromCharCode(b2);
+      if (base64[i + 3] !== '=') output += String.fromCharCode(b3);
+    }
+    return output;
+  }
+}
+
+/**
  * 验证 HMAC 签名的 token — 防止客户端伪造 cookie 绕过门控
  */
 async function verifyToken(token: string): Promise<boolean> {
@@ -71,16 +104,40 @@ export async function middleware(request: NextRequest) {
 
   // site_access 未通过时，检查 Supabase 登录态
   if (!hasAccess) {
-    const supabaseCookie = request.cookies.get('sb-eogtrhxzulronvldofon-auth-token')
+    const cookieName = 'sb-eogtrhxzulronvldofon-auth-token'
+    const supabaseCookie = request.cookies.get(cookieName)
     if (supabaseCookie?.value) {
       try {
-        const parsed = JSON.parse(decodeURIComponent(supabaseCookie.value))
-        const accessToken = parsed?.[0]?.access_token || parsed?.access_token
+        let rawValue = supabaseCookie.value
+        // 处理 @supabase/ssr 的 chunked cookie（值太大时会拆分成 .0 .1 .2 ...）
+        let chunkIdx = 0
+        while (true) {
+          const chunk = request.cookies.get(`${cookieName}.${chunkIdx}`)
+          if (!chunk?.value) break
+          rawValue += chunk.value
+          chunkIdx++
+        }
+        // 解码：去掉 base64- 前缀，base64url → JSON
+        let jsonStr: string
+        if (rawValue.startsWith('base64-')) {
+          jsonStr = fromBase64URL(rawValue.slice(7))
+        } else {
+          // 兼容旧格式（纯 JSON 或 URI-encoded JSON）
+          try {
+            jsonStr = decodeURIComponent(rawValue)
+          } catch {
+            jsonStr = rawValue
+          }
+        }
+        const parsed = JSON.parse(jsonStr)
+        const accessToken = parsed?.access_token || parsed?.[0]?.access_token
         if (accessToken) {
           const { data: { user } } = await supabaseAdmin.auth.getUser(accessToken)
           if (user) hasAccess = true
         }
-      } catch {}
+      } catch {
+        // Supabase cookie 解析失败，静默回退到 site_access 检查
+      }
     }
   }
 
