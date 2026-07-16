@@ -8,13 +8,18 @@ import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 
 type PendingPost = { id: number; title: string; content: string; created_at: string; author_id: string; author_username?: string; reviewer_id?: string; reviewer_username?: string; privacy_type?: string; };
+type TagRequest = { id: number; name: string; requested_by: string; requester_username?: string; status: string; created_at: string };
 
 export default function ReviewPage() {
   const [posts, setPosts] = useState<PendingPost[]>([]); const [loading, setLoading] = useState(true);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const toggleExpand = (id: number) => setExpandedIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const { user, profile } = useAuth(); const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
+  const isAdmin = profile?.role === 'admin';
   const { webmasterUsername } = useSiteConfig(); const isWebmaster = profile?.role === 'admin' && profile?.username === webmasterUsername;
+  const [reviewType, setReviewType] = useState<'posts' | 'tags'>('posts');
+  const [tagRequests, setTagRequests] = useState<TagRequest[]>([]);
+  const [tagsLoading, setTagsLoading] = useState(false);
   const router = useRouter(); const supabase = createClient();
 
   useEffect(() => { const cr = async () => { if (!user) { router.push('/auth'); return; } if (!profile || (profile.role !== 'admin' && profile.role !== 'moderator')) { router.push('/'); return; } const { data, error } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, reviewer_id, privacy_type').eq('status', 'pending').order('created_at', { ascending: false }); if (error) { console.error('获取待审核帖子失败:', error.message); return; } const postsData = data || []; const allUserIds = [...new Set([...postsData.map(p => p.author_id), ...postsData.map(p => p.reviewer_id).filter(Boolean)])]; const { data: profiles } = allUserIds.length > 0 ? await supabase.from('profiles').select('id, username').in('id', allUserIds as string[]) : { data: [] }; const usernameMap = new Map<string, string>(); profiles?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username)); setPosts(postsData.map(p => ({ ...p, author_username: usernameMap.get(p.author_id) || '未知用户', reviewer_username: p.reviewer_id ? (usernameMap.get(p.reviewer_id) || '未知') : '未指定' }))); setLoading(false); }; cr(); }, [supabase, router, user, profile]);
@@ -42,13 +47,65 @@ export default function ReviewPage() {
     setPosts(posts.filter(p => p.id !== postId));
   };
 
+  const fetchTagRequests = async () => {
+    setTagsLoading(true);
+    const { data } = await supabase.from('tag_requests').select('*').eq('status', 'pending').order('created_at', { ascending: false });
+    const reqs = (data || []) as TagRequest[];
+    if (reqs.length > 0) {
+      const userIds = [...new Set(reqs.map(r => r.requested_by))];
+      const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', userIds);
+      const um = new Map(); profiles?.forEach((p: any) => um.set(p.id, p.username));
+      setTagRequests(reqs.map(r => ({ ...r, requester_username: um.get(r.requested_by) || '未知' })));
+    } else setTagRequests([]);
+    setTagsLoading(false);
+  };
+
+  useEffect(() => { if (reviewType === 'tags' && isAdmin) { fetchTagRequests(); } }, [reviewType, isAdmin]);
+
+  const handleTagRequest = async (reqId: number, status: 'approved' | 'rejected') => {
+    if (!window.confirm(`确定${status === 'approved' ? '通过' : '拒绝'}此标签请求吗？`)) return;
+    const req = tagRequests.find(r => r.id === reqId);
+    if (!req) return;
+    await supabase.from('tag_requests').update({ status }).eq('id', reqId);
+    if (status === 'approved') {
+      await supabase.from('tags').insert({ name: req.name, is_admin_only: false });
+    }
+    setTagRequests(prev => prev.filter(r => r.id !== reqId));
+  };
+
   if (loading) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>验证权限中...</p>;
   if (!isReviewer) return null;
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-24">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
-      <h1 className="font-[family-name:var(--font-heading)] text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>帖子审核</h1>
+      <h1 className="font-[family-name:var(--font-heading)] text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-6" style={{ color: 'var(--color-ink)' }}>内容审核</h1>
+
+      {/* 审核类型下拉菜单 */}
+      <div className="mb-8">
+        <select
+          value={reviewType}
+          onChange={(e) => setReviewType(e.target.value as 'posts' | 'tags')}
+          className="px-4 py-2 text-[20px] appearance-none cursor-pointer"
+          style={{
+            background: 'var(--color-canvas)',
+            border: '1px solid var(--color-hairline)',
+            color: 'var(--color-ink)',
+            fontFamily: 'var(--font-body)',
+            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 8L1 3h10z' fill='%23666'/%3E%3C/svg%3E")`,
+            backgroundRepeat: 'no-repeat',
+            backgroundPosition: 'right 12px center',
+            paddingRight: '36px',
+            borderRadius: '8px',
+          }}
+        >
+          <option value="posts">📄 帖子审核 ({posts.length})</option>
+          {isAdmin && <option value="tags">🏷️ 标签审核</option>}
+        </select>
+      </div>
+
+      {reviewType === 'posts' && (
+      <>
       {posts.length === 0 ? <p className="text-center py-16 text-[20px]" style={{ color: 'var(--color-muted)' }}>暂无待审核帖子</p> : (
         <div className="space-y-4">
           {posts.map((post) => (
@@ -88,6 +145,34 @@ export default function ReviewPage() {
             </div>
           ))}
         </div>
+      )}
+      </>
+      )}
+
+      {reviewType === 'tags' && isAdmin && (
+      <>
+        {tagsLoading ? (
+          <p className="text-center py-8 text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>
+        ) : tagRequests.length === 0 ? (
+          <p className="text-center py-16 text-[20px]" style={{ color: 'var(--color-muted)' }}>暂无待审核标签请求</p>
+        ) : (
+          <div className="space-y-2">
+            {tagRequests.map(req => (
+              <div key={req.id} className="flex items-center justify-between p-4 rounded-xl" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+                <div className="flex items-center gap-4 flex-wrap">
+                  <span className="text-[20px] font-medium" style={{ color: 'var(--color-ink)' }}>#{req.name}</span>
+                  <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>请求人: {req.requester_username}</span>
+                  <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(req.created_at).toLocaleDateString('zh-CN')}</span>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => handleTagRequest(req.id, 'approved')} className="px-4 py-1.5 text-[20px] font-medium text-white rounded-lg transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>通过</button>
+                  <button onClick={() => handleTagRequest(req.id, 'rejected')} className="px-4 py-1.5 text-[20px] font-medium text-white rounded-lg transition-colors duration-200" style={{ background: 'var(--color-error)' }}>拒绝</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
       )}
     </div>
   );
