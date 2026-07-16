@@ -88,6 +88,51 @@ async function verifyToken(token: string): Promise<boolean> {
   }
 }
 
+// getUser 结果缓存：避免每次请求都调 Supabase API
+const sessionCache = new Map<string, { valid: boolean; expires: number }>();
+
+/** 从请求中提取并验证 Supabase session（优先检查，SDK 更可靠） */
+async function checkSupabaseSession(request: NextRequest): Promise<boolean> {
+  const cookieName = 'sb-eogtrhxzulronvldofon-auth-token';
+  const supabaseCookie = request.cookies.get(cookieName);
+  if (!supabaseCookie?.value) return false;
+
+  try {
+    let rawValue = supabaseCookie.value;
+    // chunked cookie
+    let chunkIdx = 0;
+    while (true) {
+      const chunk = request.cookies.get(`${cookieName}.${chunkIdx}`);
+      if (!chunk?.value) break;
+      rawValue += chunk.value;
+      chunkIdx++;
+    }
+
+    // base64- 前缀 + base64url 解码
+    let jsonStr: string;
+    if (rawValue.startsWith('base64-')) {
+      jsonStr = fromBase64URL(rawValue.slice(7));
+    } else {
+      try { jsonStr = decodeURIComponent(rawValue); } catch { jsonStr = rawValue; }
+    }
+
+    const parsed = JSON.parse(jsonStr);
+    const accessToken = parsed?.access_token || parsed?.[0]?.access_token;
+    if (!accessToken) return false;
+
+    // 缓存命中：同一 token 1 分钟内不重复调 getUser
+    const cached = sessionCache.get(accessToken);
+    if (cached && Date.now() < cached.expires) return cached.valid;
+
+    const { data: { user } } = await supabaseAdmin.auth.getUser(accessToken);
+    const valid = !!user;
+    sessionCache.set(accessToken, { valid, expires: Date.now() + 60_000 });
+    return valid;
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   // IP 黑名单检查
   const blockedIps = await getBlockedIps();
@@ -96,49 +141,17 @@ export async function middleware(request: NextRequest) {
     return new NextResponse('您的 IP 已被禁止访问。如有疑问请联系管理员。', { status: 403 });
   }
 
-  const rawCookie = request.cookies.get('site_access')?.value
-  let hasAccess = !!rawCookie && await verifyToken(rawCookie)
-  const pathname = request.nextUrl.pathname
-  const isAuthPage = pathname.startsWith('/auth')
-  const isApiRoute = pathname.startsWith('/api')
+  const pathname = request.nextUrl.pathname;
+  const isAuthPage = pathname.startsWith('/auth');
+  const isApiRoute = pathname.startsWith('/api');
 
-  // site_access 未通过时，检查 Supabase 登录态
+  // ① 优先检查 Supabase 登录态（更可靠）
+  let hasAccess = await checkSupabaseSession(request);
+
+  // ② Supabase 未通过 → 检查 site_access cookie
   if (!hasAccess) {
-    const cookieName = 'sb-eogtrhxzulronvldofon-auth-token'
-    const supabaseCookie = request.cookies.get(cookieName)
-    if (supabaseCookie?.value) {
-      try {
-        let rawValue = supabaseCookie.value
-        // 处理 @supabase/ssr 的 chunked cookie（值太大时会拆分成 .0 .1 .2 ...）
-        let chunkIdx = 0
-        while (true) {
-          const chunk = request.cookies.get(`${cookieName}.${chunkIdx}`)
-          if (!chunk?.value) break
-          rawValue += chunk.value
-          chunkIdx++
-        }
-        // 解码：去掉 base64- 前缀，base64url → JSON
-        let jsonStr: string
-        if (rawValue.startsWith('base64-')) {
-          jsonStr = fromBase64URL(rawValue.slice(7))
-        } else {
-          // 兼容旧格式（纯 JSON 或 URI-encoded JSON）
-          try {
-            jsonStr = decodeURIComponent(rawValue)
-          } catch {
-            jsonStr = rawValue
-          }
-        }
-        const parsed = JSON.parse(jsonStr)
-        const accessToken = parsed?.access_token || parsed?.[0]?.access_token
-        if (accessToken) {
-          const { data: { user } } = await supabaseAdmin.auth.getUser(accessToken)
-          if (user) hasAccess = true
-        }
-      } catch {
-        // Supabase cookie 解析失败，静默回退到 site_access 检查
-      }
-    }
+    const rawCookie = request.cookies.get('site_access')?.value;
+    hasAccess = !!rawCookie && await verifyToken(rawCookie);
   }
 
   // 未登录：所有页面（除 /auth 和 /api）都跳转到 /auth
