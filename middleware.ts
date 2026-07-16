@@ -64,11 +64,31 @@ export async function middleware(request: NextRequest) {
   }
 
   const rawCookie = request.cookies.get('site_access')?.value
-  const hasAccess = !!rawCookie && await verifyToken(rawCookie)
-  const isAuthPage = request.nextUrl.pathname.startsWith('/auth')
-  const isApiRoute = request.nextUrl.pathname.startsWith('/api')
+  let hasAccess = !!rawCookie && await verifyToken(rawCookie)
+  const pathname = request.nextUrl.pathname
+  const isAuthPage = pathname.startsWith('/auth')
+  const isApiRoute = pathname.startsWith('/api')
 
-  if (!hasAccess && !isAuthPage && !isApiRoute) {
+  // site_access 未通过时，检查 Supabase 登录态
+  if (!hasAccess) {
+    const supabaseCookie = request.cookies.get('sb-eogtrhxzulronvldofon-auth-token')
+    if (supabaseCookie?.value) {
+      try {
+        const parsed = JSON.parse(decodeURIComponent(supabaseCookie.value))
+        const accessToken = parsed?.[0]?.access_token || parsed?.access_token
+        if (accessToken) {
+          const { data: { user } } = await supabaseAdmin.auth.getUser(accessToken)
+          if (user) hasAccess = true
+        }
+      } catch {}
+    }
+  }
+
+  // 公开页面：不需要登录就能访问
+  const publicPaths = ['/', '/forum', '/downloads', '/search', '/notice', '/dungeon', '/enter']
+  const isPublicPage = publicPaths.some(p => pathname === p || (p !== '/' && pathname.startsWith(p + '/'))) || pathname === '/'
+
+  if (!hasAccess && !isAuthPage && !isApiRoute && !isPublicPage) {
     return NextResponse.redirect(new URL('/auth', request.url))
   }
 
