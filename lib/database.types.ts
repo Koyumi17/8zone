@@ -11,6 +11,15 @@ export interface Profile {
   security_password_hash: string | null;
 }
 
+export interface ForumBoard {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  display_order: number;
+  created_at: string;
+}
+
 export interface ForumPost {
   id: number;
   title: string;
@@ -19,6 +28,11 @@ export interface ForumPost {
   author_id: string;
   status: PostStatus;
   visibility: Visibility;
+  privacy_type?: string | null;
+  access_key?: string | null;
+  visible_to?: string[] | null;
+  reviewer_id?: string | null;
+  board_id?: number | null;
 }
 
 export interface PostComment {

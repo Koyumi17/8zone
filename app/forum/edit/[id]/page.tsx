@@ -27,6 +27,8 @@ export default function EditPostPage() {
   const [reviewers, setReviewers] = useState<{ id: string; username: string }[]>([]);
   const [allUsers, setAllUsers] = useState<{ id: string; username: string }[]>([]);
   const [tags, setTags] = useState<Tag[]>([]); const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
+  const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null);
   const [tagRequestName, setTagRequestName] = useState(''); const [tagRequestMsg, setTagRequestMsg] = useState('');
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -34,11 +36,12 @@ export default function EditPostPage() {
 
   useEffect(() => {
     const fetchAll = async () => {
-      const [postRes, profilesRes, revsRes, tagsRes] = await Promise.all([
+      const [postRes, profilesRes, revsRes, tagsRes, boardsRes] = await Promise.all([
         supabase.from('forum_posts').select('*').eq('id', postId).single(),
         supabase.from('profiles').select('id, username').order('username'),
         supabase.from('profiles').select('id, username').in('role', ['admin', 'moderator']),
         supabase.from('tags').select('*').order('name'),
+        supabase.from('forum_boards').select('id, name, slug').order('display_order'),
       ]);
       const { data, error } = postRes;
       if (error || !data) { alert('帖子不存在'); router.push('/profile/works'); return; }
@@ -46,11 +49,13 @@ export default function EditPostPage() {
       setTitle(data.title); setContent(data.content);
       setPrivacyType(data.privacy_type || 'public'); setAccessKey(data.access_key || '');
       setVisibleTo(data.visible_to || []); setReviewerId(data.reviewer_id || '');
+      setSelectedBoardId(data.board_id || null);
       setAllUsers(profilesRes.data || []);
       const revs = revsRes.data || [];
       const isWM = profile?.role === 'admin' && profile?.username === webmasterUsername;
       setReviewers(isWM ? revs : revs.filter(r => r.id !== user?.id));
       setTags(tagsRes.data || []);
+      setBoards(boardsRes.data || []);
 
       // 获取已有标签
       const { data: pt } = await supabase.from('post_tags').select('tag_id').eq('post_id', postId);
@@ -69,6 +74,7 @@ export default function EditPostPage() {
       title, content, privacy_type: privacyType,
       access_key: finalKey, visible_to: finalVisible,
       reviewer_id: reviewerId || null, status: 'pending',
+      board_id: selectedBoardId,
     }).eq('id', postId);
     if (error) { setSaveMessage('保存失败：' + error.message); setSaving(false); return; }
 
@@ -137,6 +143,23 @@ export default function EditPostPage() {
             <button type="button" onClick={requestTag} disabled={!tagRequestName.trim()} className="px-3 py-1.5 text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-muted)' }}>请求</button>
           </div>
           {tagRequestMsg && <p className="text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
+        </div>
+
+        {/* 板块选择 */}
+        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>所属板块</label>
+          <select
+            value={selectedBoardId ?? ''}
+            onChange={(e) => setSelectedBoardId(e.target.value ? Number(e.target.value) : null)}
+            className="w-full px-4 py-2 text-[20px]"
+            style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
+          >
+            <option value="">不归类（仅显示在"全部"）</option>
+            {boards.map(board => (
+              <option key={board.id} value={board.id}>{board.name}</option>
+            ))}
+          </select>
+          <p className="text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>选择板块后，帖子将在对应板块中显示；如不选择，仅显示在"全部"视图中</p>
         </div>
 
         {/* 私密设置 */}

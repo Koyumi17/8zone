@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
@@ -27,10 +27,13 @@ export default function NewPostPage() {
   const [allUsers, setAllUsers] = useState<{ id: string; username: string }[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
+  const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null);
   const [tagRequestName, setTagRequestName] = useState('');
   const [tagRequestMsg, setTagRequestMsg] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const router = useRouter();
   const supabase = createClient();
   const { user, profile } = useAuth();
@@ -41,30 +44,34 @@ export default function NewPostPage() {
   useEffect(() => {
     if (!user) return;
     const fetchData = async () => {
-      const [revRes, usersRes, tagsRes] = await Promise.all([
+      const [revRes, usersRes, tagsRes, boardsRes] = await Promise.all([
         supabase.from('profiles').select('id, username').in('role', ['admin', 'moderator']),
         supabase.from('profiles').select('id, username').order('username'),
         supabase.from('tags').select('*').order('name'),
+        supabase.from('forum_boards').select('id, name, slug').order('display_order'),
       ]);
       const allRev = revRes.data || [];
       const isWM = profile?.role === 'admin' && profile?.username === webmasterUsername;
       setReviewers(isWM ? allRev : allRev.filter(r => r.id !== user.id));
       setAllUsers(usersRes.data || []);
       setTags(tagsRes.data || []);
+      setBoards(boardsRes.data || []);
     };
     fetchData();
   }, [user, supabase, !!profile]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setLoading(true); setError('');
-    if (!user) { router.push('/auth'); return; }
+    if (!user) { router.push('/auth'); submittingRef.current = false; return; }
 
     const trimmedTitle = title.trim();
     const trimmedContent = content.trim();
-    if (!trimmedTitle || !trimmedContent) { setError('标题和内容不能为空'); setLoading(false); return; }
-    if (trimmedTitle.length > 100) { setError('标题不能超过100个字符'); setLoading(false); return; }
-    if (trimmedContent.length > 10000) { setError('内容不能超过10000个字符'); setLoading(false); return; }
+    if (!trimmedTitle || !trimmedContent) { setError('标题和内容不能为空'); setLoading(false); submittingRef.current = false; return; }
+    if (trimmedTitle.length > 100) { setError('标题不能超过100个字符'); setLoading(false); submittingRef.current = false; return; }
+    if (trimmedContent.length > 10000) { setError('内容不能超过10000个字符'); setLoading(false); submittingRef.current = false; return; }
 
     let finalReviewer = reviewerId;
     if (reviewerId === 'random' && reviewers.length > 0) {
@@ -74,15 +81,16 @@ export default function NewPostPage() {
     const finalVisible = privacyType === 'restricted' ? visibleTo : null;
 
     const { data: p } = await supabase.from('profiles').select('id').eq('id', user.id).single();
-    if (!p) { setError('用户资料不存在'); setLoading(false); return; }
+    if (!p) { setError('用户资料不存在'); setLoading(false); submittingRef.current = false; return; }
 
     const { error: insertError, data: postData } = await supabase.from('forum_posts').insert({
       author_id: p.id, title: trimmedTitle, content: trimmedContent,
       status: 'pending', privacy_type: privacyType,
       access_key: finalKey, visible_to: finalVisible, reviewer_id: finalReviewer,
+      board_id: selectedBoardId,
     }).select('id').single();
 
-    if (insertError) { setError(insertError.message); setLoading(false); return; }
+    if (insertError) { setError(insertError.message); setLoading(false); submittingRef.current = false; return; }
 
     // 保存标签
     if (selectedTags.length > 0 && postData) {
@@ -119,6 +127,15 @@ export default function NewPostPage() {
   const toggleUser = (userId: string) => {
     setVisibleTo(prev => prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]);
   };
+
+  // 指定可见范围只有1人时，自动设为审核员
+  useEffect(() => {
+    if (visibleTo.length === 1) {
+      setReviewerId(visibleTo[0]);
+    } else {
+      setReviewerId('random');
+    }
+  }, [visibleTo]);
 
   return (
     <div className="max-w-2xl mx-auto px-6 py-24">
@@ -171,6 +188,23 @@ export default function NewPostPage() {
           {tagRequestMsg && <p className="text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
         </div>
 
+        {/* 板块选择 */}
+        <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
+          <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>所属板块</label>
+          <select
+            value={selectedBoardId ?? ''}
+            onChange={(e) => setSelectedBoardId(e.target.value ? Number(e.target.value) : null)}
+            className="w-full px-4 py-2 text-[20px]"
+            style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
+          >
+            <option value="">不归类（仅显示在"全部"）</option>
+            {boards.map(board => (
+              <option key={board.id} value={board.id}>{board.name}</option>
+            ))}
+          </select>
+          <p className="text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>选择板块后，帖子将在对应板块中显示；如不选择，仅显示在"全部"视图中</p>
+        </div>
+
         {/* 私密设置 */}
         <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
           <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>私密设置</label>
@@ -200,10 +234,19 @@ export default function NewPostPage() {
         {/* 审核员 */}
         <div className="p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
           <label className="block text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>审核员</label>
-          <select value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} className="w-full px-4 py-2 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
-            <option value="random">随机分配</option>
-            {reviewers.map(r => <option key={r.id} value={r.id}>{r.username}</option>)}
-          </select>
+          {visibleTo.length === 1 ? (
+            <>
+              <p className="text-[20px] font-medium" style={{ color: 'var(--color-accent)' }}>
+                {allUsers.find(u => u.id === visibleTo[0])?.username || '指定用户'}
+              </p>
+              <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>指定可见范围仅一人时，自动由其审核</p>
+            </>
+          ) : (
+            <select value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} className="w-full px-4 py-2 text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
+              <option value="random">随机分配</option>
+              {reviewers.map(r => <option key={r.id} value={r.id}>{r.username}</option>)}
+            </select>
+          )}
         </div>
 
         {error && <p className="text-[20px] text-red-500">{error}</p>}

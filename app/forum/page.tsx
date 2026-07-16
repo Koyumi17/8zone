@@ -16,6 +16,7 @@ type Post = {
   author_username?: string;
   status?: string;
   privacy_type?: string;
+  board_id?: number | null;
   tags?: { id: number; name: string; is_admin_only: boolean }[];
 };
 
@@ -28,18 +29,32 @@ function ForumContent() {
   const [hasMore, setHasMore] = useState(true);
   const [page, setPage] = useState(0);
   const [allTags, setAllTags] = useState<{ id: number; name: string; is_admin_only: boolean }[]>([]);
+  const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTag = searchParams.get('tag');
+  const activeBoard = searchParams.get('board') || '';
   const supabase = createClient();
   const { user } = useAuth();
+
+  // 获取板块列表
+  useEffect(() => {
+    const fetchBoards = async () => {
+      const { data } = await supabase
+        .from('forum_boards')
+        .select('id, name, slug')
+        .order('display_order');
+      if (data) setBoards(data);
+    };
+    fetchBoards();
+  }, [supabase]);
 
   const fetchPosts = useCallback(async (currentPage: number) => {
     const from = currentPage * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
-    let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type').order('created_at', { ascending: false }).range(from, to);
+    let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, board_id').order('created_at', { ascending: false }).range(from, to);
     if (user?.id) query = query.or(`status.eq.approved,and(author_id.eq.${user.id},status.neq.rejected)`);
     else query = query.eq('status', 'approved');
     if (user?.id) query = query.or(`privacy_type.is.null,privacy_type.eq.public,and(author_id.eq.${user.id},privacy_type.neq.public)`);
@@ -67,8 +82,14 @@ function ForumContent() {
     }));
     // 标签过滤
     if (activeTag) result = result.filter(p => p.tags?.some((t: { name: string }) => t.name === activeTag));
+    // 板块过滤
+    if (activeBoard) {
+      const targetBoard = boards.find(b => b.slug === activeBoard);
+      if (targetBoard) result = result.filter(p => p.board_id === targetBoard.id);
+      else result = [];
+    }
     return { data: result, hasMore: hasMoreData };
-  }, [supabase, user?.id, activeTag]);
+  }, [supabase, user?.id, activeTag, activeBoard, boards]);
 
   useEffect(() => { const loadInitial = async () => { setLoading(true); const { data, hasMore } = await fetchPosts(0); setPosts(data); setHasMore(hasMore); setPage(0); setLoading(false); }; loadInitial(); }, [fetchPosts]);
 
@@ -102,11 +123,58 @@ function ForumContent() {
     <div className="max-w-3xl mx-auto px-6 py-24">
       <a href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</a>
 
+      {/* 板块标签栏 */}
+      {boards.length > 0 && (
+        <div className="flex overflow-x-auto gap-1.5 mb-8 pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+          <button
+            onClick={() => {
+              const params = new URLSearchParams(searchParams.toString());
+              params.delete('board');
+              params.delete('tag');
+              router.push(`/forum?${params.toString()}`);
+            }}
+            className="flex-shrink-0 px-4 py-2 text-[20px] font-medium rounded-full transition-all duration-200"
+            style={{
+              background: activeBoard === '' ? 'var(--color-accent)' : 'var(--color-surface)',
+              color: activeBoard === '' ? 'white' : 'var(--color-body)',
+              border: activeBoard === '' ? '1px solid var(--color-accent)' : '1px solid var(--color-hairline)',
+            }}
+          >
+            全部
+          </button>
+          {boards.map(board => (
+            <button
+              key={board.id}
+              onClick={() => {
+                const params = new URLSearchParams(searchParams.toString());
+                params.delete('tag');
+                params.set('board', board.slug);
+                router.push(`/forum?${params.toString()}`);
+              }}
+              className="flex-shrink-0 px-4 py-2 text-[20px] font-medium rounded-full transition-all duration-200"
+              style={{
+                background: activeBoard === board.slug ? 'var(--color-accent)' : 'var(--color-surface)',
+                color: activeBoard === board.slug ? 'white' : 'var(--color-body)',
+                border: activeBoard === board.slug ? '1px solid var(--color-accent)' : '1px solid var(--color-hairline)',
+              }}
+            >
+              {board.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-12">
         <div>
           <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>班级论坛</h1>
           <p className="font-[family-name:var(--font-body)] text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>
             南华初级三年第八联邦
+            {activeBoard && (
+              <span className="ml-2">
+                · {boards.find(b => b.slug === activeBoard)?.name || activeBoard}
+                <Link href="/forum" className="hover:opacity-70 ml-1" style={{ color: 'var(--color-accent)' }}>✕</Link>
+              </span>
+            )}
             {activeTag && <span className="ml-2">· #{activeTag} <Link href="/forum" className="hover:opacity-70" style={{ color: 'var(--color-accent)' }}>✕</Link></span>}
           </p>
         </div>
@@ -132,6 +200,12 @@ function ForumContent() {
                 <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</span>
                 <span className={post.tags && post.tags.length > 0 ? 'text-[20px]' : ''}>{new Date(post.created_at).toLocaleDateString('zh-CN')}</span>
                 {post.status === 'pending' && <span className="px-2 py-0.5 text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span>}
+                {post.board_id && (
+                  <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); const board = boards.find(b => b.id === post.board_id); if (board) router.push(`/forum?board=${board.slug}`); }}
+                    className="px-1.5 py-0.5 text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
+                    style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}
+                  >{boards.find(b => b.id === post.board_id)?.name}</span>
+                )}
                 {post.tags && post.tags.length > 0 && (
                   <span className="flex flex-wrap gap-1">
                     {post.tags.map(t => (

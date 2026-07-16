@@ -12,6 +12,7 @@ type Post = {
   id: number; title: string; content: string; created_at: string; author_id: string;
   author_username?: string; score?: number; user_vote?: number | null;
   privacy_type?: string; visible_to?: string[]; access_key?: string; status?: string;
+  board_id?: number | null;
 };
 type Comment = { id: number; content: string; created_at: string; author_id: string; author_username?: string; score?: number; user_vote?: number | null; parent_id?: number | null; };
 
@@ -28,6 +29,7 @@ export default function PostDetailPage() {
   const [reportTarget, setReportTarget] = useState<{ type: string; id: string | number } | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [contentExpanded, setContentExpanded] = useState(false);
+  const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
 
   const handleReport = async () => {
     if (!reportTarget || !reportReason.trim() || !user) return;
@@ -42,10 +44,19 @@ export default function PostDetailPage() {
   const currentUserId = user?.id; const currentUsername = currentProfile?.username || null; const currentAvatar = currentProfile?.avatar_url || null;
   const supabase = createClient(); const postId = params.id;
 
+  // 获取板块列表
+  useEffect(() => {
+    const fetchBoards = async () => {
+      const { data } = await supabase.from('forum_boards').select('id, name, slug').order('display_order');
+      if (data) setBoards(data);
+    };
+    fetchBoards();
+  }, [supabase]);
+
   useEffect(() => {
     const fetchData = async () => {
       // 获取帖子（包括待审核的，如果是自己的）
-      let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, access_key, visible_to').eq('id', postId);
+      let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, access_key, visible_to, board_id').eq('id', postId);
       if (!user?.id) {
         query = query.eq('status', 'approved');
       } else {
@@ -177,6 +188,9 @@ export default function PostDetailPage() {
           <button onClick={() => router.push(`/profile/${post.author_id}`)} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</button>
           <span>·</span><span>{new Date(post.created_at).toLocaleString('zh-CN')}</span>
           {post.status === 'pending' && <><span>·</span><span className="px-2 py-0.5 text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span></>}
+          {post.board_id && boards.find(b => b.id === post.board_id) && (
+            <><span>·</span><button onClick={() => { const b = boards.find(b2 => b2.id === post.board_id); if (b) router.push(`/forum?board=${b.slug}`); }} className="px-1.5 py-0.5 text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}>{boards.find(b => b.id === post.board_id)?.name}</button></>
+          )}
           {(currentUserId === post.author_id || isAdmin) && <><span>·</span><button onClick={handleDeletePost} className="text-red-500 hover:text-red-600 font-medium transition-colors duration-200">删除</button></>}
           {currentUserId && currentUserId !== post.author_id && <><span>·</span><button onClick={() => setReportTarget({ type: 'post', id: post.id })} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button></>}
         </div>
