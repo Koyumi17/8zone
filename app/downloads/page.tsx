@@ -8,8 +8,15 @@ import { useAuth } from '@/lib/AuthContext';
 import { sendNotification } from '@/lib/notifications';
 import FileList from '@/components/FileList';
 
-const FORBIDDEN_VIDEO = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'm4v', '3gp'];
-const FORBIDDEN_ARCHIVE = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab', 'arj'];
+// 普通用户仅允许上传 FilePreview 支持预览的类型
+const ALLOWED_EXTENSIONS = [
+  'pdf',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico',
+  'txt', 'md', 'markdown', 'csv', 'json', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'jsx', 'py', 'yaml', 'yml', 'sql',
+  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
+  'mp3', 'wav', 'flac', 'aac', 'ogg',
+];
+const IMG_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
 
@@ -42,10 +49,8 @@ function DownloadsContent() {
     e.preventDefault();
     if (!file || !user) { setUploadError('请选择一个文件'); return; }
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (FORBIDDEN_VIDEO.includes(ext)) { setUploadError('禁止上传视频文件'); return; }
-    if (FORBIDDEN_ARCHIVE.includes(ext)) { setUploadError('禁止上传压缩包文件（安全风险）'); return; }
-    const imgExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
-    if (imgExts.includes(ext) && file.size > 100 * 1024 * 1024) { setUploadError('图片文件不得超过 100MB'); return; }
+    if (!ALLOWED_EXTENSIONS.includes(ext)) { setUploadError('不支持的文件类型，仅允许上传可预览的文档、图片、文本或音频文件'); return; }
+    if (IMG_EXTS.includes(ext) && file.size > 100 * 1024 * 1024) { setUploadError('图片文件不得超过 100MB'); return; }
 
     setUploading(true); setUploadError(''); setUploadSuccess('');
     const fileExt = file.name.split('.').pop();
@@ -112,7 +117,7 @@ function DownloadsContent() {
         <div>
           <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>下载中心</h1>
           <p className="font-[family-name:var(--font-body)] text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>长篇文章，申论，散文小说</p>
-          <p className="font-[family-name:var(--font-body)] text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>禁止上传视频及压缩包，图片不超过 100MB</p>
+          <p className="font-[family-name:var(--font-body)] text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>仅支持可预览的文件类型（文档、图片、文本、音频），图片不超过 100MB</p>
         </div>
         <div className="flex gap-2">
           {user && (
@@ -145,7 +150,7 @@ function DownloadsContent() {
                 {file ? file.name : '点击或拖拽文件到此处'}
               </p>
               <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
-                {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '支持文档/图片/文本/音频'}
+                {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '仅支持可预览文件：文档、图片、文本、音频'}
               </p>
               <input id="publicFileInput" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="sr-only" required />
             </div>

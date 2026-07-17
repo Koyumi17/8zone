@@ -39,6 +39,7 @@ export default function AdminDownloadsPage() {
 
   const FORBIDDEN_VIDEO = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'm4v', '3gp'];
   const FORBIDDEN_ARCHIVE = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab', 'arj'];
+  const FORBIDDEN_EXECUTABLE = ['exe', 'dll', 'msi', 'bat', 'cmd', 'ps1', 'scr', 'com', 'vbs', 'pif', 'reg', 'app'];
 
   // 获取待审核数量
   useEffect(() => {
@@ -51,6 +52,7 @@ export default function AdminDownloadsPage() {
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     if (FORBIDDEN_VIDEO.includes(ext)) { setError('禁止上传视频文件'); return; }
     if (FORBIDDEN_ARCHIVE.includes(ext)) { setError('禁止上传压缩包文件（安全风险）'); return; }
+    if (FORBIDDEN_EXECUTABLE.includes(ext)) { setError('禁止上传可执行文件（安全风险）'); return; }
     const imgExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
     if (imgExts.includes(ext) && file.size > 100 * 1024 * 1024) { setError('图片文件不得超过 100MB'); return; }
     setUploading(true); setError(''); setSuccess('');
@@ -126,7 +128,7 @@ export default function AdminDownloadsPage() {
               {file ? file.name : '点击或拖拽文件到此处'}
             </p>
             <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
-              {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '支持文档/图片/文本/音频，禁止视频和压缩包'}
+              {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '支持文档/图片/文本/音频，禁止视频、压缩包及可执行文件'}
             </p>
             <input id="fileInput" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="sr-only" required />
           </div>
