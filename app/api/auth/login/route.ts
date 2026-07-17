@@ -25,6 +25,17 @@ async function updateLastIp(userId: string, ip: string) {
   await supabaseAdmin.from('profiles').upsert({ id: userId, last_ip: ip }, { onConflict: 'id' });
 }
 
+async function getRulesAccepted(userId: string): Promise<boolean> {
+  try {
+    const { data } = await supabaseAdmin
+      .from('profiles').select('rules_accepted').eq('id', userId).maybeSingle();
+    return data?.rules_accepted ?? false;
+  } catch {
+    // 列不存在时（迁移未执行）默认 true，不阻断登录
+    return true;
+  }
+}
+
 // 速率限制：同一 IP 每分钟最多 10 次登录尝试
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const WINDOW_MS = 60_000;
@@ -97,8 +108,9 @@ export async function POST(request: Request) {
 
       if (boundEmail === trimmedEmail) {
         await updateLastIp(keyData.used_by, clientIp);
+        const rulesAccepted = await getRulesAccepted(keyData.used_by);
         const token = signToken(trimmedKey);
-        return NextResponse.json({ token, newUser: false });
+        return NextResponse.json({ token, newUser: false, rulesAccepted, userId: keyData.used_by });
       } else {
         return NextResponse.json({ error: '密钥已被其他人使用' }, { status: 403 });
       }
@@ -138,8 +150,9 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: '绑定密钥失败' }, { status: 500 });
       }
 
+      const rulesAccepted = await getRulesAccepted(existingAuthUser.id);
       const token = signToken(trimmedKey);
-      return NextResponse.json({ token, newUser: false });
+      return NextResponse.json({ token, newUser: false, rulesAccepted, userId: existingAuthUser.id });
     }
 
     // 4. 新用户 → 创建 Supabase 账号 + 创建 profile + 绑定密钥
@@ -178,7 +191,7 @@ export async function POST(request: Request) {
     }
 
     const token = signToken(trimmedKey);
-    return NextResponse.json({ token, newUser: true, userId: newUser.user.id });
+    return NextResponse.json({ token, newUser: true, userId: newUser.user.id, rulesAccepted: false });
 
   } catch (e) {
     console.error('登录API错误:', e);
