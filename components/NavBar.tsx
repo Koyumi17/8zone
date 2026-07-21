@@ -142,6 +142,7 @@ export default function NavBar() {
                     <Link href="/admin/roles" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>角色</Link>
                     <Link href="/admin/penalties" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>处罚管理</Link>
                     <Link href="/admin/reports" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>举报管理</Link>
+                    <Link href="/admin/announcements" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>全站公告</Link>
                     {isWebmaster && (
                       <Link href="/admin/keys" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>密钥</Link>
                     )}
@@ -253,6 +254,7 @@ export default function NavBar() {
                       <Link href="/admin/roles" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>角色</Link>
                       <Link href="/admin/penalties" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>处罚管理</Link>
                       <Link href="/admin/reports" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>举报管理</Link>
+                      <Link href="/admin/announcements" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>全站公告</Link>
                       {isWebmaster && (
                         <Link href="/admin/keys" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>密钥</Link>
                       )}

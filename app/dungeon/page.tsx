@@ -19,6 +19,16 @@ type Punishment = {
   is_pinned?: boolean;
 };
 
+type Announcement = {
+  id: number;
+  title: string;
+  content: string;
+  author_id: string;
+  created_at: string;
+  updated_at: string;
+  _type: 'announcement';
+};
+
 const TYPE_LABELS: Record<string, string> = {
   permanent_ban: '死刑',
   timed_ban: '有期徒刑',
@@ -33,6 +43,7 @@ const TYPE_COLORS: Record<string, string> = {
 
 function DungeonContent() {
   const [punishments, setPunishments] = useState<Punishment[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const supabase = createClient();
   const searchParams = useSearchParams();
@@ -43,8 +54,12 @@ function DungeonContent() {
       let query = supabase.from('dungeon_punishments').select('*');
       if (pinnedOnly) query = query.eq('is_pinned', true);
       query = query.order('is_pinned', { ascending: false }).order('created_at', { ascending: false });
-      const { data } = await query;
-      setPunishments(data || []);
+      const [pRes, aRes] = await Promise.all([
+        query,
+        pinnedOnly ? supabase.from('site_announcements').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+      ]);
+      setPunishments(pRes.data || []);
+      setAnnouncements((aRes.data || []).map(a => ({ ...a, _type: 'announcement' as const })));
       setLoading(false);
     };
     fetch();
@@ -74,14 +89,31 @@ function DungeonContent() {
           {pinnedOnly ? '公示置顶' : '地牢'}
         </h1>
         <p className="font-[family-name:var(--font-body)] text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>
-          {pinnedOnly ? '置顶公示' : '封禁与处罚公示'}
+          {pinnedOnly ? '全站公告 · 置顶公示' : '封禁与处罚公示'}
         </p>
       </div>
 
-      {punishments.length === 0 ? (
+      {/* 全站公告（仅 pinnedOnly 模式显示） */}
+      {pinnedOnly && announcements.map(a => (
+        <Link key={`a-${a.id}`} href={`/announcements/${a.id}`} className="block p-6 mb-4 card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-accent)' }}>
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-[20px]">📢</span>
+            <span className="font-[family-name:var(--font-heading)] text-[24px] font-normal" style={{ color: 'var(--color-ink)' }}>{a.title}</span>
+            <span className="px-2 py-0.5 text-[16px] font-medium ml-auto" style={{ background: 'var(--color-accent)', color: 'white' }}>全站公告</span>
+          </div>
+          <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed line-clamp-3 mb-3" style={{ color: 'var(--color-body)' }}>{a.content}</p>
+          <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(a.created_at).toLocaleDateString('zh-CN')}</span>
+        </Link>
+      ))}
+
+      {pinnedOnly && announcements.length === 0 && punishments.length === 0 ? (
         <div className="text-center py-24">
-          <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{pinnedOnly ? '暂无置顶公示' : '地牢空空如也'}</p>
-          <p className="mt-1 text-[20px]" style={{ color: 'var(--color-muted)' }}>{pinnedOnly ? '' : '暂无受处罚人员'}</p>
+          <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>暂无公告或置顶公示</p>
+        </div>
+      ) : !pinnedOnly && punishments.length === 0 ? (
+        <div className="text-center py-24">
+          <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>地牢空空如也</p>
+          <p className="mt-1 text-[20px]" style={{ color: 'var(--color-muted)' }}>暂无受处罚人员</p>
         </div>
       ) : (
         <div className="space-y-4">
