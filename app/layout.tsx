@@ -19,7 +19,7 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "8ight-writing Creative Platform",
+  title: "8zone Creative Platform",
   description: "八邦官方文献的下载与论坛Web",
 };
 

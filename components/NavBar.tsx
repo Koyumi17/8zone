@@ -104,7 +104,7 @@ export default function NavBar() {
                 className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.02em] px-3 py-2 transition-colors duration-200 hover:opacity-70 inline-flex items-center gap-1"
                 style={{ color: 'var(--color-ink)' }}
               >
-                8ight-writing.uk
+                8zone.art
               </button>
               {menuOpen && (
                 <div className="absolute left-0 mt-2 w-44 shadow-lg border py-2 z-50 animate-dropdown" style={{ background: 'var(--color-canvas)', borderColor: 'var(--color-hairline)' }}>
@@ -114,7 +114,7 @@ export default function NavBar() {
             </div>
             {/* 移动端品牌名 */}
             <Link href="/" className="md:hidden font-[family-name:var(--font-heading)] text-[20px] font-normal tracking-[-0.02em] px-2" style={{ color: 'var(--color-ink)' }}>
-              8ight-writing.uk
+              8zone.art
             </Link>
           </div>
 

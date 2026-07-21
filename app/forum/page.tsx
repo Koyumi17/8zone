@@ -80,7 +80,7 @@ function ForumContent() {
       tags: tagMap.get(post.id) || [],
     }));
     if (activeTag) result = result.filter(p => p.tags?.some((t: { name: string }) => t.name === activeTag));
-    if (activeBoard) {
+    if (activeBoard && boards.length > 0) {
       const targetBoard = boards.find(b => b.slug === activeBoard);
       if (targetBoard) result = result.filter(p => p.board_id === targetBoard.id);
       else result = [];

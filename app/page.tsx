@@ -25,7 +25,7 @@ export default function Home() {
             Class 8 · Grade 3
           </p>
           <h1 className="font-[family-name:var(--font-heading)] text-4xl sm:text-5xl md:text-[64px] font-normal tracking-[-0.025em] leading-[1.05] mb-6" style={{ color: 'var(--color-ink)' }}>
-            8ight-writing Creative Platform
+            8zone创作交流平台
           </h1>
           <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed max-w-lg mx-auto mb-10" style={{ color: 'var(--color-muted)' }}>
             文学、论坛、创作
@@ -58,7 +58,7 @@ export default function Home() {
       <footer className="py-16 px-6" style={{ background: 'var(--color-dark)', color: 'var(--color-canvas)' }}>
         <div className="max-w-5xl mx-auto text-center space-y-3">
           <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed" style={{ color: 'var(--color-muted)' }}>
-            &copy; 2026 8ight-writing 创作交流平台
+            &copy; 2026 8zone 创作交流平台
           </p>
           <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed" style={{ color: 'var(--color-muted)' }}>
             本站内容除特别声明外，均采用
