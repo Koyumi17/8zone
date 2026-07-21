@@ -145,13 +145,16 @@ export async function middleware(request: NextRequest) {
   const isAuthPage = pathname.startsWith('/auth');
   const isApiRoute = pathname.startsWith('/api');
 
-  // ① 优先检查 Supabase 登录态（更可靠）
-  let hasAccess = await checkSupabaseSession(request);
+  // ① 优先检查 site_access cookie（纯本地 HMAC，零网络依赖）
+  let hasAccess = false;
+  const rawCookie = request.cookies.get('site_access')?.value;
+  if (rawCookie) {
+    hasAccess = await verifyToken(rawCookie);
+  }
 
-  // ② Supabase 未通过 → 检查 site_access cookie
+  // ② site_access 未通过 → 回退到 Supabase 登录态
   if (!hasAccess) {
-    const rawCookie = request.cookies.get('site_access')?.value;
-    hasAccess = !!rawCookie && await verifyToken(rawCookie);
+    hasAccess = await checkSupabaseSession(request);
   }
 
   // 未登录：所有页面（除 /auth 和 /api）都跳转到 /auth
