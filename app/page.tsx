@@ -25,7 +25,7 @@ export default function Home() {
             Class 8 · Grade 3
           </p>
           <h1 className="font-[family-name:var(--font-heading)] text-4xl sm:text-5xl md:text-[64px] font-normal tracking-[-0.025em] leading-[1.05] mb-6" style={{ color: 'var(--color-ink)' }}>
-            8zone创作交流平台
+            8zone Creative Platform
           </h1>
           <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed max-w-lg mx-auto mb-10" style={{ color: 'var(--color-muted)' }}>
             文学、论坛、创作
