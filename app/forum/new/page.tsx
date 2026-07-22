@@ -75,6 +75,7 @@ export default function NewPostPage() {
 
     let finalReviewer: string | null = reviewerId === 'random' ? null : reviewerId;
     const finalKey = privacyType === 'key_protected' ? accessKey.trim() : null;
+    if (privacyType === 'key_protected' && !finalKey) { setError('密钥保护模式下必须设置密钥'); setLoading(false); submittingRef.current = false; return; }
     const finalVisible = privacyType === 'restricted' ? visibleTo : null;
 
     const { data: p } = await supabase.from('profiles').select('id').eq('id', user.id).single();
