@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
@@ -20,7 +20,8 @@ type FileRecord = {
 type Tag = { id: number; name: string; is_admin_only: boolean };
 
 export default function AdminDownloadsPage() {
-  const [file, setFile] = useState<File | null>(null); const [uploading, setUploading] = useState(false);
+  const [file, setFile] = useState<File | null>(null); const fileRef = useRef<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState(''); const [success, setSuccess] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
@@ -48,21 +49,23 @@ export default function AdminDownloadsPage() {
   }, []);
 
   const handleUpload = async (e: React.FormEvent) => {
-    e.preventDefault(); if (!file) { setError('请选择一个文件'); return; }
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    e.preventDefault();
+    const selectedFile = fileRef.current || file;
+    if (!selectedFile || !selectedFile.name) { setError('请选择一个文件'); return; }
+    const ext = selectedFile.name.split('.').pop()?.toLowerCase() || '';
     if (FORBIDDEN_VIDEO.includes(ext)) { setError('禁止上传视频文件'); return; }
     if (FORBIDDEN_ARCHIVE.includes(ext)) { setError('禁止上传压缩包文件（安全风险）'); return; }
     if (FORBIDDEN_EXECUTABLE.includes(ext)) { setError('禁止上传可执行文件（安全风险）'); return; }
     const imgExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
-    if (imgExts.includes(ext) && file.size > 100 * 1024 * 1024) { setError('图片文件不得超过 100MB'); return; }
+    if (imgExts.includes(ext) && selectedFile.size > 100 * 1024 * 1024) { setError('图片文件不得超过 100MB'); return; }
     setUploading(true); setError(''); setSuccess('');
-    const fileExt = file.name.split('.').pop(); const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+    const fileExt = selectedFile.name.split('.').pop(); const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
     const filePath = `public/${fileName}`;
-    const { error: uploadError } = await supabase.storage.from('downloads').upload(filePath, file);
+    const { error: uploadError } = await supabase.storage.from('downloads').upload(filePath, selectedFile);
     if (uploadError) { setError(`上传失败: ${uploadError.message}`); setUploading(false); return; }
     const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
     // 管理员上传直接通过
-    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({ file_name: file.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved' }).select('id').single();
+    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({ file_name: selectedFile.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved' }).select('id').single();
     if (dbError) { setError(`数据库写入失败: ${dbError.message}`); setUploading(false); return; }
     // 保存标签
     if (selectedTags.length > 0 && inserted) {
@@ -70,7 +73,7 @@ export default function AdminDownloadsPage() {
         selectedTags.map(tagId => ({ download_id: inserted.id, tag_id: tagId }))
       );
     }
-    setSuccess('文件上传成功！'); setFile(null); setSelectedTags([]);
+    setSuccess('文件上传成功！'); fileRef.current = null; setFile(null); setSelectedTags([]);
     const fi = document.getElementById('fileInput') as HTMLInputElement; if (fi) fi.value = ''; setRefreshKey(k => k + 1);
     setUploading(false);
   };
@@ -120,7 +123,7 @@ export default function AdminDownloadsPage() {
             style={{ borderColor: dragOver ? 'var(--color-accent)' : 'var(--color-hairline)', background: dragOver ? 'var(--color-surface)' : 'var(--color-canvas)' }}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => { e.preventDefault(); setDragOver(false); const dropped = e.dataTransfer.files?.[0]; if (dropped) setFile(dropped); }}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); const dropped = e.dataTransfer.files?.[0]; if (dropped) { fileRef.current = dropped; setFile(dropped); } }}
             onClick={() => document.getElementById('fileInput')?.click()}
           >
             <span className="text-4xl block mb-3">📁</span>
@@ -128,9 +131,9 @@ export default function AdminDownloadsPage() {
               {file ? file.name : '点击或拖拽文件到此处'}
             </p>
             <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
-              {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '支持文档/图片/文本/音频，禁止视频、压缩包及可执行文件'}
+              {file && file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : file ? '已选取' : '支持文档/图片/文本/音频，禁止视频、压缩包及可执行文件'}
             </p>
-            <input id="fileInput" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="sr-only" required />
+            <input id="fileInput" type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="sr-only" required />
           </div>
           {error && <p className="text-[20px] text-red-500">{error}</p>}
           {success && <p className="text-[20px]" style={{ color: 'var(--color-accent)' }}>{success}</p>}
