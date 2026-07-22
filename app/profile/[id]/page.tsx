@@ -37,6 +37,9 @@ export default function UserProfilePage() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-12 relative">
+      {/* 返回按钮 */}
+      <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-6 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>← 返回</button>
+
       {/* 举报按钮 */}
       {user && user.id !== userId && (
         <div className="absolute top-4 right-4">
