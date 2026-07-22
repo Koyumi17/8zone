@@ -101,9 +101,10 @@ export default function NavBar() {
             <div className="relative hidden md:block" ref={dropdownRef} onMouseEnter={handleMenuEnter} onMouseLeave={handleMenuLeave}>
               <button
                 onClick={() => setMenuOpen(!menuOpen)}
-                className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.02em] px-3 py-2 transition-colors duration-200 hover:opacity-70 inline-flex items-center gap-1"
+                className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.02em] px-3 py-2 transition-colors duration-200 hover:opacity-70 inline-flex items-center gap-2"
                 style={{ color: 'var(--color-ink)' }}
               >
+                <img src="/icon.svg" alt="" className="w-7 h-7 flex-shrink-0" />
                 8zone.art
               </button>
               {menuOpen && (
@@ -113,7 +114,8 @@ export default function NavBar() {
               )}
             </div>
             {/* 移动端品牌名 */}
-            <Link href="/" className="md:hidden font-[family-name:var(--font-heading)] text-[20px] font-normal tracking-[-0.02em] px-2" style={{ color: 'var(--color-ink)' }}>
+            <Link href="/" className="md:hidden font-[family-name:var(--font-heading)] text-[20px] font-normal tracking-[-0.02em] px-2 inline-flex items-center gap-1.5" style={{ color: 'var(--color-ink)' }}>
+              <img src="/icon.svg" alt="" className="w-6 h-6 flex-shrink-0" />
               8zone.art
             </Link>
           </div>
