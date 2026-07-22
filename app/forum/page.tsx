@@ -57,8 +57,8 @@ function ForumContent() {
     let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, board_id, is_pinned').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).range(from, to);
     if (user?.id) query = query.or(`status.eq.approved,and(author_id.eq.${user.id},status.neq.rejected)`);
     else query = query.eq('status', 'approved');
-    if (user?.id) query = query.or(`privacy_type.is.null,privacy_type.eq.public,and(author_id.eq.${user.id},privacy_type.neq.public)`);
-    else query = query.eq('privacy_type', 'public');
+    if (user?.id) query = query.or(`privacy_type.is.null,privacy_type.eq.public,privacy_type.eq.key_protected,and(author_id.eq.${user.id},privacy_type.neq.public)`);
+    else query = query.or('privacy_type.eq.public,privacy_type.eq.key_protected');
     const { data: postsData, error: postsError } = await query;
     if (postsError) { console.error('获取帖子失败:', postsError.message); return { data: [], hasMore: false }; }
     const hasMoreData = postsData.length === PAGE_SIZE;

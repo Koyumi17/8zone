@@ -49,7 +49,7 @@ export default function RecommendationSection() {
     const fetchAll = async () => {
       try {
         const [postsRes, downloadsRes] = await Promise.all([
-          supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').order('created_at', { ascending: false }).limit(6),
+          supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').in('privacy_type', ['public', 'key_protected']).order('created_at', { ascending: false }).limit(6),
           supabase.from('downloads').select('id, file_name, file_url, created_at').order('created_at', { ascending: false }).limit(6),
         ]);
         const authorIds = [...new Set(postsRes.data?.map((p) => p.author_id) ?? [])];
@@ -78,7 +78,7 @@ export default function RecommendationSection() {
         const merged = [...recentPosts, ...recentDownloads].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 6);
         setRecentItems(merged);
 
-        const { data: allPosts } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').order('created_at', { ascending: false }).limit(100);
+        const { data: allPosts } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').in('privacy_type', ['public', 'key_protected']).order('created_at', { ascending: false }).limit(100);
         if (allPosts && allPosts.length > 0) {
           const postIds = allPosts.map((p) => p.id);
           const { data: allVotes } = await supabase.from('post_votes').select('post_id, vote_value').in('post_id', postIds);
