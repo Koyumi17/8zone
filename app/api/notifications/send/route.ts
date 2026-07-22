@@ -75,31 +75,27 @@ export async function POST(request: Request) {
       }
     }
 
-    // 发送者署名：仅 admin/moderator 可用 overrideSender，否则从 profile 派生
+    // 发送者署名：admin/moderator 可用 overrideSender 自定义，普通用户忽略
     let sender_name: string;
     let sender_avatar: string | null;
 
-    if (overrideSender && typeof overrideSender === 'string') {
-      const { data: senderProfile } = await supabaseAdmin
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
-      const canOverride = senderProfile?.role === 'admin' || senderProfile?.role === 'moderator';
-      if (!canOverride) {
-        return NextResponse.json({ error: '无权限使用自定义署名' }, { status: 403 });
-      }
+    // 先查 profile（无论是否 override，都要用到用户自己的信息）
+    const { data: senderProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('username, avatar_url, role')
+      .eq('id', user.id)
+      .single();
+
+    const canOverride = (senderProfile?.role === 'admin' || senderProfile?.role === 'moderator')
+      && overrideSender && typeof overrideSender === 'string';
+
+    if (canOverride) {
       if (overrideSender.length > 50) {
         return NextResponse.json({ error: '署名过长' }, { status: 400 });
       }
       sender_name = overrideSender;
       sender_avatar = null;
     } else {
-      const { data: senderProfile } = await supabaseAdmin
-        .from('profiles')
-        .select('username, avatar_url')
-        .eq('id', user.id)
-        .single();
       sender_name = senderProfile?.username || '未知用户';
       sender_avatar = senderProfile?.avatar_url || null;
     }

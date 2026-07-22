@@ -7,7 +7,7 @@ import { sendNotification } from '@/lib/notifications';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 
-type PendingPost = { id: number; title: string; content: string; created_at: string; author_id: string; author_username?: string; reviewer_id?: string; reviewer_username?: string; privacy_type?: string; };
+type PendingPost = { id: number; title: string; content: string; created_at: string; author_id: string; author_username?: string; reviewer_id?: string; reviewer_username?: string; privacy_type?: string; access_key?: string; };
 type TagRequest = { id: number; name: string; requested_by: string; requester_username?: string; status: string; created_at: string };
 
 export default function ReviewPage() {
@@ -20,16 +20,19 @@ export default function ReviewPage() {
   const [reviewType, setReviewType] = useState<'posts' | 'tags'>('posts');
   const [tagRequests, setTagRequests] = useState<TagRequest[]>([]);
   const [tagsLoading, setTagsLoading] = useState(false);
+  const [keyInputs, setKeyInputs] = useState<Record<number, string>>({});
+  const [verifiedKeys, setVerifiedKeys] = useState<Set<number>>(new Set());
+  const [keyErrors, setKeyErrors] = useState<Record<number, string>>({});
   const router = useRouter(); const supabase = createClient();
 
-  useEffect(() => { const cr = async () => { if (!user) { router.push('/auth'); return; } if (!profile || (profile.role !== 'admin' && profile.role !== 'moderator')) { router.push('/'); return; } const { data, error } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, reviewer_id, privacy_type').eq('status', 'pending').order('created_at', { ascending: false }); if (error) { console.error('获取待审核帖子失败:', error.message); return; } const postsData = data || []; const allUserIds = [...new Set([...postsData.map(p => p.author_id), ...postsData.map(p => p.reviewer_id).filter(Boolean)])]; const { data: profiles } = allUserIds.length > 0 ? await supabase.from('profiles').select('id, username').in('id', allUserIds as string[]) : { data: [] }; const usernameMap = new Map<string, string>(); profiles?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username)); setPosts(postsData.map(p => ({ ...p, author_username: usernameMap.get(p.author_id) || '未知用户', reviewer_username: p.reviewer_id ? (usernameMap.get(p.reviewer_id) || '未知') : '未指定' }))); setLoading(false); }; cr(); }, [supabase, router, user, profile]);
+  useEffect(() => { const cr = async () => { if (!user) { router.push('/auth'); return; } if (!profile || (profile.role !== 'admin' && profile.role !== 'moderator')) { router.push('/'); return; } const { data, error } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, reviewer_id, privacy_type, access_key').eq('status', 'pending').order('created_at', { ascending: false }); if (error) { console.error('获取待审核帖子失败:', error.message); return; } const allData = data || []; const filtered = allData.filter(p => { if (!p.reviewer_id) return true; if (p.reviewer_id === user.id) return true; return false; }); const allUserIds = [...new Set([...filtered.map(p => p.author_id), ...filtered.map(p => p.reviewer_id).filter(Boolean)])]; const { data: profiles } = allUserIds.length > 0 ? await supabase.from('profiles').select('id, username').in('id', allUserIds as string[]) : { data: [] }; const usernameMap = new Map<string, string>(); profiles?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username)); setPosts(filtered.map(p => ({ ...p, author_username: usernameMap.get(p.author_id) || '未知用户', reviewer_username: p.reviewer_id ? (usernameMap.get(p.reviewer_id) || '未知') : undefined }))); setLoading(false); }; cr(); }, [supabase, router, user, profile, webmasterUsername]);
 
   const canReview = (post: PendingPost) => {
     if (!profile) return false;
     if (post.author_id === user?.id && !isWebmaster) return false; // 只有站长能审自己的
-    if (profile.role === 'admin') return true;
-    if (!post.reviewer_id) return true;
-    return post.reviewer_id === user?.id;
+    if (isWebmaster) return true; // 站长能审所有
+    if (!post.reviewer_id) return true; // 随机分配，所有审核员可审
+    return post.reviewer_id === user?.id; // 指定审核员，只有该审核员可审
   };
 
   const handleReview = async (postId: number, status: 'approved' | 'rejected') => {
@@ -37,12 +40,13 @@ export default function ReviewPage() {
     if (post && !canReview(post)) return;
     const label = status === 'approved' ? '通过' : '拒绝';
     if (!window.confirm(`确定${label}该帖子吗？`)) return;
-    const { error } = await supabase.from('forum_posts').update({ status }).eq('id', postId);
-    if (error) return;
+    // 审核时记录审核人
+    await supabase.from('forum_posts').update({ status, reviewer_id: user!.id }).eq('id', postId);
     if (post) {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token || '';
-      await sendNotification({ recipient_id: post.author_id, type: status === 'approved' ? 'post_approved' : 'post_rejected', title: status === 'approved' ? '帖子审核通过' : '帖子未通过审核', content: status === 'approved' ? `您的帖子《${post.title}》已通过审核` : `您的帖子《${post.title}》未通过审核，请修改后重试`, link: status === 'approved' ? `/forum/${postId}` : undefined }, token);
+      const reviewerName = profile?.username || '管理员';
+      await sendNotification({ recipient_id: post.author_id, sender_name: reviewerName, type: status === 'approved' ? 'post_approved' : 'post_rejected', title: status === 'approved' ? '帖子审核通过' : '帖子未通过审核', content: status === 'approved' ? `${reviewerName} 通过了你的帖子《${post.title}》` : `${reviewerName} 拒绝了你的帖子《${post.title}》，请修改后重试`, link: status === 'approved' ? `/forum/${postId}` : undefined }, token);
     }
     setPosts(posts.filter(p => p.id !== postId));
   };
@@ -111,6 +115,24 @@ export default function ReviewPage() {
           {posts.map((post) => (
             <div key={post.id} className="rounded-xl p-6" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
               <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-3" style={{ color: 'var(--color-ink)' }}>{post.title}</h2>
+              {post.privacy_type === 'key_protected' && !post.reviewer_id && !verifiedKeys.has(post.id) ? (
+                <div className="mb-4">
+                  <p className="text-[20px] mb-3 font-medium" style={{ color: '#D97757' }}>需输入密钥方可审核</p>
+                  <div className="flex gap-2 mb-2">
+                    <input type="text" value={keyInputs[post.id] || ''} onChange={(e) => setKeyInputs(prev => ({ ...prev, [post.id]: e.target.value }))}
+                      className="flex-1 px-3 py-2 text-[20px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="输入密钥" />
+                    <button onClick={() => {
+                      if (keyInputs[post.id]?.trim() === post.access_key) {
+                        setVerifiedKeys(prev => new Set(prev).add(post.id));
+                        setKeyErrors(prev => { const n = {...prev}; delete n[post.id]; return n; });
+                      } else {
+                        setKeyErrors(prev => ({ ...prev, [post.id]: '密钥错误' }));
+                      }
+                    }} className="px-4 py-2 text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>验证</button>
+                  </div>
+                  {keyErrors[post.id] && <p className="text-[20px] text-red-500">{keyErrors[post.id]}</p>}
+                </div>
+              ) : (
               <div className="relative">
                 <p
                   className={`text-[20px] leading-relaxed mb-1 whitespace-pre-wrap break-words ${expandedIds.has(post.id) ? '' : 'line-clamp-5'}`}
@@ -126,20 +148,20 @@ export default function ReviewPage() {
                   {expandedIds.has(post.id) ? '收起' : '展开全文'}
                 </button>
               </div>
+              )}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4 flex-wrap">
                 <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>作者: {post.author_username}</span>
-                <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>审核员: {post.reviewer_username}</span>
+                {post.reviewer_id && <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>指定审核: {post.reviewer_username}</span>}
                 <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(post.created_at).toLocaleString('zh-CN')}</span>
-                {post.privacy_type && post.privacy_type !== 'public' && <span className="text-[18px]">{post.privacy_type === 'key_protected' ? '🔒' : post.privacy_type === 'self_only' ? '👁️' : '👥'}</span>}
               </div>
                 <div className="flex gap-2">
                   {canReview(post) ? (<>
                   <button onClick={() => handleReview(post.id, 'approved')} className="px-5 py-1.5 text-[20px] font-medium text-white rounded-lg transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>通过</button>
                   <button onClick={() => handleReview(post.id, 'rejected')} className="px-5 py-1.5 text-[20px] font-medium text-white rounded-lg transition-colors duration-200" style={{ background: 'var(--color-error)' }}>拒绝</button>
-                  </>) : (
+                  </>) : post.reviewer_id ? (
                   <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>等待 {post.reviewer_username} 审核</span>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </div>

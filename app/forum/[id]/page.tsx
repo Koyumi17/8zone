@@ -141,16 +141,22 @@ export default function PostDetailPage() {
 
   if (post && post.privacy_type === 'key_protected' && !keyVerified) {
     return (
-      <div className="max-w-lg mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">
-        <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-8 sm:mb-12 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
-        <span className="text-4xl sm:text-5xl mb-4 block">🔒</span>
-        <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] font-normal mb-2" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
-        <p className="text-[16px] sm:text-[20px] mb-4 sm:mb-6" style={{ color: 'var(--color-muted)' }}>此帖子需要密钥才能查看</p>
-        <div className="flex gap-2">
-          <input type="text" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') verifyKey(); }} className="flex-1 px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="输入密钥" />
-          <button onClick={verifyKey} className="px-4 sm:px-6 py-2 text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>解锁</button>
-        </div>
-        {accessDenied && <p className="text-[16px] sm:text-[20px] mt-3 text-red-500">{accessDenied}</p>}
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+        <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
+        <article className="p-4 sm:p-8 mb-6 sm:mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+          <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] md:text-[36px] font-normal tracking-[-0.02em] leading-[1.15] mb-6" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[14px] sm:text-[20px] mb-6 pb-6" style={{ color: 'var(--color-muted)', borderBottom: '1px solid var(--color-hairline)' }}>
+            <button onClick={() => router.push(`/profile/${post.author_id}`)} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</button>
+            <span>·</span><span>{new Date(post.created_at).toLocaleString('zh-CN')}</span>
+            <span className="px-1.5 py-0.5 text-[14px] sm:text-[16px] font-medium" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>密钥</span>
+          </div>
+          <p className="text-[16px] sm:text-[20px] mb-4" style={{ color: '#D97757' }}>输入密钥方可阅读</p>
+          <div className="flex gap-2">
+            <input type="text" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') verifyKey(); }} className="flex-1 px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="输入密钥" />
+            <button onClick={verifyKey} className="px-4 sm:px-6 py-2 text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>解锁</button>
+          </div>
+          {accessDenied && <p className="text-[16px] sm:text-[20px] mt-3 text-red-500">{accessDenied}</p>}
+        </article>
       </div>
     );
   }

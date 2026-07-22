@@ -73,10 +73,7 @@ export default function NewPostPage() {
     if (trimmedTitle.length > 100) { setError('标题不能超过100个字符'); setLoading(false); submittingRef.current = false; return; }
     if (trimmedContent.length > 10000) { setError('内容不能超过10000个字符'); setLoading(false); submittingRef.current = false; return; }
 
-    let finalReviewer = reviewerId;
-    if (reviewerId === 'random' && reviewers.length > 0) {
-      finalReviewer = reviewers[Math.floor(Math.random() * reviewers.length)].id;
-    }
+    let finalReviewer: string | null = reviewerId === 'random' ? null : reviewerId;
     const finalKey = privacyType === 'key_protected' ? accessKey.trim() : null;
     const finalVisible = privacyType === 'restricted' ? visibleTo : null;
 

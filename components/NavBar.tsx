@@ -154,7 +154,7 @@ export default function NavBar() {
             )}
 
             {username && (
-              <Link href="/messages" className="relative transition-colors duration-200 hover:opacity-70">
+              <Link href="/messages" onClick={() => setUnreadCount(0)} className="relative transition-colors duration-200 hover:opacity-70">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--color-body)' }}>
                   <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
@@ -196,7 +196,7 @@ export default function NavBar() {
           {/* 移动端右侧：铃铛 + 汉堡 */}
           <div className="flex md:hidden items-center gap-2">
             {username && (
-              <Link href="/messages" className="relative transition-colors duration-200 hover:opacity-70">
+              <Link href="/messages" onClick={() => setUnreadCount(0)} className="relative transition-colors duration-200 hover:opacity-70">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--color-body)' }}>
                   <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />

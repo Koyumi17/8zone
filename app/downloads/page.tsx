@@ -30,11 +30,12 @@ function DownloadsContent() {
 
   const [showUpload, setShowUpload] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const fileRef = useRef<File | null>(null); // ref 兜底，避免 state 异步导致拿不到文件
+  const fileRef = useRef<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState('');
+  const [privacyType, setPrivacyType] = useState('public');
 
   // 标签
   const [tags, setTags] = useState<Tag[]>([]);
@@ -66,6 +67,7 @@ function DownloadsContent() {
       file_url: urlData.publicUrl,
       uploaded_by: user.id,
       status: 'pending',
+      privacy_type: privacyType,
     }).select('id').single();
     if (dbError) { setUploadError(`提交失败: ${dbError.message}`); setUploading(false); return; }
 
@@ -190,6 +192,15 @@ function DownloadsContent() {
                   style={{ background: 'var(--color-muted)' }}>请求</button>
               </div>
               {tagRequestMsg && <p className="text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="text-[20px] font-medium" style={{ color: 'var(--color-ink)' }}>可见性</span>
+              <select value={privacyType} onChange={(e) => setPrivacyType(e.target.value)}
+                className="px-3 py-1.5 text-[20px] cursor-pointer rounded" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-body)' }}>
+                <option value="public">公开</option>
+                <option value="self_only">仅自己可见</option>
+              </select>
             </div>
 
             <button type="submit" disabled={uploading || !file || !file.name} className="px-6 py-2 text-[20px] font-medium text-white rounded-lg transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>

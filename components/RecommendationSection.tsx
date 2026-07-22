@@ -49,7 +49,7 @@ export default function RecommendationSection() {
     const fetchAll = async () => {
       try {
         const [postsRes, downloadsRes] = await Promise.all([
-          supabase.from('forum_posts').select('id, title, content, created_at, author_id').eq('status', 'approved').order('created_at', { ascending: false }).limit(6),
+          supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').order('created_at', { ascending: false }).limit(6),
           supabase.from('downloads').select('id, file_name, file_url, created_at').order('created_at', { ascending: false }).limit(6),
         ]);
         const authorIds = [...new Set(postsRes.data?.map((p) => p.author_id) ?? [])];
@@ -73,12 +73,12 @@ export default function RecommendationSection() {
           dlTagMap.get(r.download_id)!.push(r.tags);
         });
 
-        const recentPosts: CardItem[] = (postsRes.data ?? []).map((p) => ({ type: 'post' as const, id: p.id, title: p.title, content: p.content, created_at: p.created_at, author_id: p.author_id, author_username: usernameMap.get(p.author_id) ?? '未知用户', tags: tagMap.get(p.id) || [] }));
+        const recentPosts: CardItem[] = (postsRes.data ?? []).map((p) => ({ type: 'post' as const, id: p.id, title: p.title, content: p.content, created_at: p.created_at, author_id: p.author_id, author_username: usernameMap.get(p.author_id) ?? '未知用户', privacy_type: p.privacy_type, tags: tagMap.get(p.id) || [] }));
         const recentDownloads: CardItem[] = (downloadsRes.data ?? []).map((d) => ({ type: 'download' as const, id: d.id, file_name: d.file_name, file_url: d.file_url, created_at: d.created_at, tags: dlTagMap.get(d.id) || [] }));
         const merged = [...recentPosts, ...recentDownloads].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 6);
         setRecentItems(merged);
 
-        const { data: allPosts } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id').eq('status', 'approved').order('created_at', { ascending: false }).limit(100);
+        const { data: allPosts } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').order('created_at', { ascending: false }).limit(100);
         if (allPosts && allPosts.length > 0) {
           const postIds = allPosts.map((p) => p.id);
           const { data: allVotes } = await supabase.from('post_votes').select('post_id, vote_value').in('post_id', postIds);
@@ -94,7 +94,7 @@ export default function RecommendationSection() {
             if (!hotTagMap.has(r.post_id)) hotTagMap.set(r.post_id, []);
             hotTagMap.get(r.post_id)!.push(r.tags);
           });
-          const hotPosts: CardItem[] = allPosts.map((p) => ({ type: 'post' as const, id: p.id, title: p.title, content: p.content, created_at: p.created_at, author_id: p.author_id, author_username: hotUsernameMap.get(p.author_id) ?? '未知用户', score: scoreMap.get(p.id) ?? 0, tags: hotTagMap.get(p.id) || [] })).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 3);
+          const hotPosts: CardItem[] = allPosts.map((p) => ({ type: 'post' as const, id: p.id, title: p.title, content: p.content, created_at: p.created_at, author_id: p.author_id, author_username: hotUsernameMap.get(p.author_id) ?? '未知用户', score: scoreMap.get(p.id) ?? 0, privacy_type: p.privacy_type, tags: hotTagMap.get(p.id) || [] })).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 3);
           setHotItems(hotPosts);
         }
       } catch (err) { console.error('推荐模块加载失败:', err); }

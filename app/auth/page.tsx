@@ -248,11 +248,12 @@ export default function AuthPage() {
         </form>
 
         <p className="text-center mt-6 text-[16px]" style={{ color: 'var(--color-muted)' }}>
-          首次访问？请先阅读{' '}
+          请先阅读{' '}
           <a href={NEW_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="underline transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>
             新手教程
           </a>
         </p>
+
       </div>
     </div>
   );

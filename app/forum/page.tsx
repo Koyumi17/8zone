@@ -194,7 +194,7 @@ function ForumContent() {
                 {post.privacy_type === 'self_only' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>私有</span>}
                 {post.privacy_type === 'restricted' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>受限</span>}
               </h2>
-              <div className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed line-clamp-2 mb-3 sm:mb-4 break-words" style={{ color: 'var(--color-body)', pointerEvents: 'none' }}>{post.content}</div>
+              <div className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed line-clamp-2 mb-3 sm:mb-4 break-words" style={{ color: post.privacy_type === 'key_protected' ? '#D97757' : 'var(--color-body)', pointerEvents: 'none' }}>{post.privacy_type === 'key_protected' ? '输入密钥方可阅读' : post.content}</div>
               <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>
                 <span onClick={(e) => { e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)', pointerEvents: 'auto' }}>{post.author_username}</span>
                 <span>{new Date(post.created_at).toLocaleDateString('zh-CN')}</span>

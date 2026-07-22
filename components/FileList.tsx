@@ -19,6 +19,7 @@ type FileRecord = {
   status?: FileStatus;
   uploaded_by?: string;
   uploader_name?: string;
+  privacy_type?: string | null;
   tags?: Tag[];
 };
 
@@ -55,6 +56,12 @@ function statusBadge(status: string) {
   if (status === 'approved') return { label: '已通过', bg: 'var(--color-accent-green)', color: 'white' };
   return { label: '已拒绝', bg: 'var(--color-error)', color: 'white' };
 }
+function privacyLabel(type: string | null | undefined) {
+  if (type === 'self_only') return '私有';
+  if (type === 'key_protected') return '密钥';
+  if (type === 'restricted') return '受限';
+  return null;
+}
 
 export default function FileList({ filterStatus, showUploader, showTags, filterTag, onApprove, onReject }: Props) {
   const [files, setFiles] = useState<FileRecord[]>([]);
@@ -73,12 +80,20 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
       if (filterStatus) {
         // 审核页：只看指定状态
         query = query.eq('status', filterStatus);
-      } else if (!isReviewer && user) {
-        // 公开页：已通过 + 用户自己的文件
-        query = query.or(`status.eq.approved,and(uploaded_by.eq.${user.id},status.neq.rejected)`);
-      } else if (!isReviewer) {
-        // 未登录：仅已通过
-        query = query.eq('status', 'approved');
+      } else {
+        // 隐私过滤：非审核页只显示公开文件 + 用户自己的文件
+        if (user?.id) {
+          query = query.or(`privacy_type.is.null,privacy_type.eq.public,and(uploaded_by.eq.${user.id})`);
+        } else {
+          query = query.or('privacy_type.is.null,privacy_type.eq.public');
+        }
+        if (!isReviewer && user) {
+          // 公开页：已通过 + 用户自己的文件
+          query = query.or(`status.eq.approved,and(uploaded_by.eq.${user.id},status.neq.rejected)`);
+        } else if (!isReviewer) {
+          // 未登录：仅已通过
+          query = query.eq('status', 'approved');
+        }
       }
       // isReviewer 且无 filterStatus → 显示全部（管理员在管理页）
 
@@ -180,6 +195,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
     <div className="space-y-3">
       {displayFiles.map((file) => {
         const badge = file.status && file.status !== 'approved' ? statusBadge(file.status) : null;
+        const privLabel = privacyLabel(file.privacy_type);
         return (
         <div key={file.id} className="flex items-center justify-between p-4 rounded-xl card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
           <div className="flex items-center gap-3 min-w-0">
@@ -189,6 +205,9 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
                 <p className="font-[family-name:var(--font-heading)] text-[20px] font-normal truncate" style={{ color: 'var(--color-ink)' }}>{file.file_name}</p>
                 {badge && (
                   <span className="inline-block px-2 py-0.5 rounded text-[16px] font-medium flex-shrink-0" style={{ background: badge.bg, color: badge.color }}>{badge.label}</span>
+                )}
+                {privLabel && (
+                  <span className="inline-block px-2 py-0.5 rounded text-[16px] font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>{privLabel}</span>
                 )}
               </div>
               <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>

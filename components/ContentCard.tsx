@@ -14,6 +14,7 @@ export type CardItem = {
   author_id?: string;
   author_username?: string;
   score?: number;
+  privacy_type?: string;
   tags?: { id: number; name: string; is_admin_only: boolean }[];
 };
 
@@ -29,7 +30,8 @@ export default function ContentCard({ item }: { item: CardItem }) {
 
   return (
     <div
-      className="group relative rounded-xl p-8 flex flex-col h-full transition-shadow duration-200 hover:shadow-md card-lift"
+      onClick={() => isPost && router.push(href)}
+      className={`group relative rounded-xl p-8 flex flex-col h-full transition-shadow duration-200 hover:shadow-md card-lift ${isPost ? 'cursor-pointer' : ''}`}
       style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}
     >
       {/* Accent top bar */}
@@ -46,22 +48,25 @@ export default function ContentCard({ item }: { item: CardItem }) {
       </span>
 
       {/* Title */}
+      <style>{`.card-title { color: var(--color-ink); transition: color 0.2s; } .group:hover .card-title { color: var(--color-accent); }`}</style>
       {isPost ? (
-        <Link href={href} className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-3 hover:opacity-70 transition-opacity duration-200 line-clamp-2" style={{ color: 'var(--color-ink)' }}>
+        <Link href={href} className="card-title font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-3 line-clamp-2">
           {title}
         </Link>
       ) : (
-        <a href={href} target="_blank" rel="noopener noreferrer" className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-3 hover:opacity-70 transition-opacity duration-200 line-clamp-2" style={{ color: 'var(--color-ink)' }}>
+        <a href={href} target="_blank" rel="noopener noreferrer" className="card-title font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-3 line-clamp-2">
           {title}
         </a>
       )}
 
       {/* Excerpt */}
-      {excerpt && (
+      {isPost && item.privacy_type === 'key_protected' ? (
+        <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed mb-6 flex-1" style={{ color: '#D97757' }}>输入密钥方可阅读</p>
+      ) : excerpt ? (
         <p className="font-[family-name:var(--font-body)] text-[20px] leading-relaxed line-clamp-2 mb-6 flex-1" style={{ color: 'var(--color-body)' }}>
           {excerpt}
         </p>
-      )}
+      ) : null}
 
       {/* Meta */}
       <div className="flex items-center justify-between pt-4 flex-wrap gap-y-1" style={{ borderTop: '1px solid var(--color-hairline)', color: 'var(--color-muted)' }}>

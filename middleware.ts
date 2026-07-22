@@ -134,6 +134,9 @@ async function checkSupabaseSession(request: NextRequest): Promise<boolean> {
 }
 
 export async function middleware(request: NextRequest) {
+  // 本地开发模式：跳过认证，方便改 UI 的人不用配数据库
+  if (process.env.DEV_MODE === 'true') return NextResponse.next();
+
   // IP 黑名单检查
   const blockedIps = await getBlockedIps();
   const clientIp = getClientIp(request);

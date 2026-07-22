@@ -23,6 +23,7 @@ export default function AdminDownloadsPage() {
   const [file, setFile] = useState<File | null>(null); const fileRef = useRef<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [privacyType, setPrivacyType] = useState('public');
   const [error, setError] = useState(''); const [success, setSuccess] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -65,7 +66,7 @@ export default function AdminDownloadsPage() {
     if (uploadError) { setError(`上传失败: ${uploadError.message}`); setUploading(false); return; }
     const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
     // 管理员上传直接通过
-    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({ file_name: selectedFile.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved' }).select('id').single();
+    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({ file_name: selectedFile.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved', privacy_type: privacyType }).select('id').single();
     if (dbError) { setError(`数据库写入失败: ${dbError.message}`); setUploading(false); return; }
     // 保存标签
     if (selectedTags.length > 0 && inserted) {
@@ -156,6 +157,15 @@ export default function AdminDownloadsPage() {
                 >#{tag.name}</button>
               ))}
             </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-[20px] font-medium" style={{ color: 'var(--color-ink)' }}>可见性</span>
+            <select value={privacyType} onChange={(e) => setPrivacyType(e.target.value)}
+              className="px-3 py-1.5 text-[20px] cursor-pointer rounded" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-body)' }}>
+              <option value="public">公开</option>
+              <option value="self_only">仅自己可见</option>
+            </select>
           </div>
 
           <button type="submit" disabled={uploading} className="px-6 py-2 text-[20px] font-medium text-white rounded-lg transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{uploading ? '上传中...' : '上传'}</button>
