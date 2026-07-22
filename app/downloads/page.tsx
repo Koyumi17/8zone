@@ -113,20 +113,20 @@ function DownloadsContent() {
   return (
     <div className="max-w-3xl mx-auto px-6 py-24">
       <Link href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</Link>
-      <div className="flex items-center justify-between mb-12">
-        <div>
-          <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>下载中心</h1>
-          <p className="font-[family-name:var(--font-body)] text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>长篇文章，申论，散文小说</p>
-          <p className="font-[family-name:var(--font-body)] text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>仅支持可预览的文件类型（文档、图片、文本、音频），图片不超过 100MB</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-12">
+        <div className="min-w-0 flex-1">
+          <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] md:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>下载中心</h1>
+          <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>长篇文章，申论，散文小说</p>
+          <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] mt-1" style={{ color: 'var(--color-muted)' }}>仅支持可预览的文件类型（文档、图片、文本、音频），图片不超过 100MB</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-shrink-0">
           {user && (
-            <button onClick={() => setShowUpload(!showUpload)} className="inline-flex items-center justify-center h-10 px-5 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>
+            <button onClick={() => setShowUpload(!showUpload)} className="inline-flex items-center justify-center h-10 px-3 sm:px-5 rounded-lg text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200 whitespace-nowrap" style={{ background: 'var(--color-accent)' }}>
               {showUpload ? '取消上传' : '上传文件'}
             </button>
           )}
           {isAdmin && (
-            <button onClick={() => router.push('/admin/downloads')} className="inline-flex items-center justify-center h-10 px-5 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ color: 'var(--color-accent)', border: '1px solid var(--color-accent)' }}>管理</button>
+            <button onClick={() => router.push('/admin/downloads')} className="inline-flex items-center justify-center h-10 px-3 sm:px-5 rounded-lg text-[16px] sm:text-[20px] font-medium transition-colors duration-200 whitespace-nowrap" style={{ color: 'var(--color-accent)', border: '1px solid var(--color-accent)' }}>管理</button>
           )}
         </div>
       </div>
