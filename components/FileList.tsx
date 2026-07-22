@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import FilePreview from '@/components/FilePreview';
+import { sendNotification } from '@/lib/notifications';
 import type { FileStatus } from '@/lib/database.types';
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
@@ -151,6 +152,18 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
     const { data: deleted, error: dbError } = await supabase.from('downloads').delete().eq('id', file.id).select();
     if (dbError || !deleted || deleted.length === 0) return;
     setFiles(files.filter(f => f.id !== file.id));
+    // 被他人删除时通知上传者
+    if (file.uploaded_by && file.uploaded_by !== user.id) {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token || '';
+      if (token) await sendNotification({
+        recipient_id: file.uploaded_by,
+        type: 'file_deleted',
+        title: '你的文件已被删除',
+        content: `你上传的文件《${file.file_name}》已被管理员删除`,
+        link: '/downloads',
+      }, token);
+    }
   };
 
   if (loading) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p>;
