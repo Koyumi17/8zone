@@ -190,9 +190,9 @@ function ForumContent() {
               <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 inline-flex items-center gap-2" style={{ color: 'var(--color-ink)' }}>
                 {post.is_pinned && <span className="text-[14px] sm:text-[18px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'white', background: 'var(--color-accent)' }}>置顶</span>}
                 {post.title}
-                {post.privacy_type === 'key_protected' && <span className="text-[16px] sm:text-[18px]" title="密钥保护">🔒</span>}
-                {post.privacy_type === 'self_only' && <span className="text-[16px] sm:text-[18px]" title="仅自己可见">👁️</span>}
-                {post.privacy_type === 'restricted' && <span className="text-[16px] sm:text-[18px]" title="指定可见">👥</span>}
+                {post.privacy_type === 'key_protected' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>密钥</span>}
+                {post.privacy_type === 'self_only' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>私有</span>}
+                {post.privacy_type === 'restricted' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>受限</span>}
               </h2>
               <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed line-clamp-2 mb-3 sm:mb-4 break-words" style={{ color: 'var(--color-body)' }}>{post.content}</p>
               <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>

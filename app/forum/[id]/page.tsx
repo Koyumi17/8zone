@@ -173,9 +173,9 @@ export default function PostDetailPage() {
       <article className="p-4 sm:p-8 mb-6 sm:mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
         <div className="flex items-center gap-3 mb-4 sm:mb-6">
           <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] md:text-[36px] font-normal tracking-[-0.02em] leading-[1.15]" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
-          {post.privacy_type === 'key_protected' && <span className="text-[16px] sm:text-[20px]" title="密钥保护">🔒</span>}
-          {post.privacy_type === 'self_only' && <span className="text-[16px] sm:text-[20px]" title="仅自己可见">👁️</span>}
-          {post.privacy_type === 'restricted' && <span className="text-[16px] sm:text-[20px]" title="指定可见">👥</span>}
+          {post.privacy_type === 'key_protected' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>密钥</span>}
+          {post.privacy_type === 'self_only' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>私有</span>}
+          {post.privacy_type === 'restricted' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>受限</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[14px] sm:text-[20px] mb-6 sm:mb-8 pb-6 sm:pb-8" style={{ color: 'var(--color-muted)', borderBottom: '1px solid var(--color-hairline)' }}>
           <button onClick={() => router.push(`/profile/${post.author_id}`)} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</button>
