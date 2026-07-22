@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
@@ -30,6 +30,7 @@ function DownloadsContent() {
 
   const [showUpload, setShowUpload] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const fileRef = useRef<File | null>(null); // ref 兜底，避免 state 异步导致拿不到文件
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -47,7 +48,7 @@ function DownloadsContent() {
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    const selectedFile = file; // 拿闭包快照，防止异步时状态被覆盖
+    const selectedFile = fileRef.current || file; // ref 优先，避免 state 异步丢失
     if (!selectedFile || !selectedFile.name || !user) { setUploadError('请选择一个文件'); return; }
     const ext = selectedFile.name.split('.').pop()?.toLowerCase() || '';
     if (!ALLOWED_EXTENSIONS.includes(ext)) { setUploadError('不支持的文件类型，仅允许上传可预览的文档、图片、文本或音频文件'); return; }
@@ -76,7 +77,7 @@ function DownloadsContent() {
     }
 
     setUploadSuccess('文件已提交，等待管理员审核');
-    setFile(null);
+    fileRef.current = null; setFile(null);
     setSelectedTags([]);
     setShowUpload(false);
     setUploading(false);
@@ -143,7 +144,7 @@ function DownloadsContent() {
               style={{ borderColor: dragOver ? 'var(--color-accent)' : 'var(--color-hairline)', background: dragOver ? 'var(--color-surface)' : 'var(--color-canvas)' }}
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => { e.preventDefault(); setDragOver(false); const dropped = e.dataTransfer.files?.[0]; if (dropped) setFile(dropped); }}
+              onDrop={(e) => { e.preventDefault(); setDragOver(false); const dropped = e.dataTransfer.files?.[0]; if (dropped) { fileRef.current = dropped; setFile(dropped); } }}
               onClick={() => document.getElementById('publicFileInput')?.click()}
             >
               <span className="text-4xl block mb-3">📁</span>
@@ -153,7 +154,7 @@ function DownloadsContent() {
               <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
                 {file && file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : file ? '已选取' : '仅支持可预览文件：文档、图片、文本、音频'}
               </p>
-              <input id="publicFileInput" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="sr-only" required />
+              <input id="publicFileInput" type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="sr-only" required />
             </div>
             {uploadError && <p className="text-[20px] text-red-500">{uploadError}</p>}
             {uploadSuccess && <p className="text-[20px]" style={{ color: 'var(--color-accent)' }}>{uploadSuccess}</p>}
