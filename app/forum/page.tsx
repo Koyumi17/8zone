@@ -17,6 +17,7 @@ type Post = {
   status?: string;
   privacy_type?: string;
   board_id?: number | null;
+  is_pinned?: boolean;
   tags?: { id: number; name: string; is_admin_only: boolean }[];
 };
 
@@ -53,7 +54,7 @@ function ForumContent() {
   const fetchPosts = useCallback(async (currentPage: number) => {
     const from = currentPage * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
-    let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, board_id').order('created_at', { ascending: false }).range(from, to);
+    let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, board_id, is_pinned').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).range(from, to);
     if (user?.id) query = query.or(`status.eq.approved,and(author_id.eq.${user.id},status.neq.rejected)`);
     else query = query.eq('status', 'approved');
     if (user?.id) query = query.or(`privacy_type.is.null,privacy_type.eq.public,and(author_id.eq.${user.id},privacy_type.neq.public)`);
@@ -187,6 +188,7 @@ function ForumContent() {
           {posts.map((post) => (
             <Link key={post.id} href={`/forum/${post.id}`} className="block p-4 sm:p-6 card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
               <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 inline-flex items-center gap-2" style={{ color: 'var(--color-ink)' }}>
+                {post.is_pinned && <span className="text-[14px] sm:text-[18px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'white', background: 'var(--color-accent)' }}>置顶</span>}
                 {post.title}
                 {post.privacy_type === 'key_protected' && <span className="text-[16px] sm:text-[18px]" title="密钥保护">🔒</span>}
                 {post.privacy_type === 'self_only' && <span className="text-[16px] sm:text-[18px]" title="仅自己可见">👁️</span>}
