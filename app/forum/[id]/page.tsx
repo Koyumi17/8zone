@@ -8,11 +8,12 @@ import { sendNotification } from '@/lib/notifications';
 import { verifySecurityAction } from '@/lib/verifySecurity';
 import { useAuth } from '@/lib/AuthContext';
 
+type Tag = { id: number; name: string; is_admin_only: boolean };
 type Post = {
   id: number; title: string; content: string; created_at: string; author_id: string;
   author_username?: string; score?: number; user_vote?: number | null;
   privacy_type?: string; visible_to?: string[]; access_key?: string; status?: string;
-  board_id?: number | null; is_pinned?: boolean;
+  board_id?: number | null; is_pinned?: boolean; tags?: Tag[];
 };
 type Comment = { id: number; content: string; created_at: string; author_id: string; author_username?: string; score?: number; user_vote?: number | null; parent_id?: number | null; };
 
@@ -78,12 +79,13 @@ export default function PostDetailPage() {
       }
 
       const { data: profileData } = await supabase.from('profiles').select('username').eq('id', postData.author_id).single();
-      const [scoreData, userVoteData] = await Promise.all([
+      const [scoreData, userVoteData, tagsData] = await Promise.all([
         supabase.from('post_votes').select('vote_value').eq('post_id', postId),
         user ? supabase.from('post_votes').select('vote_value').eq('post_id', postId).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
+        supabase.from('post_tags').select('tags!inner(id, name, is_admin_only)').eq('post_id', postId),
       ]);
       const score = scoreData.data?.reduce((acc: number, v: { vote_value: number }) => acc + v.vote_value, 0) || 0;
-      setPost({ ...postData, author_username: profileData?.username || '未知用户', score, user_vote: userVoteData.data?.vote_value || null });
+      setPost({ ...postData, author_username: profileData?.username || '未知用户', score, user_vote: userVoteData.data?.vote_value || null, tags: (tagsData.data || []).map((r: any) => r.tags) });
 
       if (postData.privacy_type === 'key_protected' && !isAuthor && !isAdmin && postData.access_key) {
         setKeyVerified(false);
@@ -163,7 +165,7 @@ export default function PostDetailPage() {
   const handleSubmitReply = async (parentId: number) => { if (submittingRef.current) return; const trimmed = replyContent.trim(); if (!trimmed || trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } submittingRef.current = true; await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed, parent_id: parentId }); setReplyTo(null); setReplyContent(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username').in('id', aids); const um = new Map(); pds?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username)); setComments(fc.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户', score: 0, user_vote: null }))); } const parentComment = comments.find(c => c.id === parentId); if (parentComment && parentComment.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: parentComment.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: 'reply', title: '有人回复了你的评论', content: `${currentUsername || '用户'} 回复了你的评论：${trimmed.length > 50 ? trimmed.slice(0, 50) + '...' : trimmed}`, link: `/forum/${postId}#comment-${parentId}` }, token); } submittingRef.current = false; };
 
   const handleDeletePost = async () => { if (!user) return; if (!await verifySecurityAction(user.id)) return; await supabase.from('forum_posts').delete().eq('id', postId); if (post && post.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '管理员', sender_avatar: currentAvatar, type: 'post_deleted', title: '你的帖子已被删除', content: `你的帖子《${post.title}》已被管理员删除`, link: undefined }, token); } router.push('/forum'); };
-  const handleTogglePin = async () => { if (!post) return; const newPinned = !post.is_pinned; await supabase.from('forum_posts').update({ is_pinned: newPinned }).eq('id', postId); setPost({ ...post, is_pinned: newPinned }); };
+  const handleTogglePin = async () => { if (!post) return; const newPinned = !post.is_pinned; await supabase.from('forum_posts').update({ is_pinned: newPinned }).eq('id', postId); setPost(prev => prev ? { ...prev, is_pinned: newPinned } : null); };
   const handleDeleteComment = async (commentId: number) => { if (!user) return; if (!await verifySecurityAction(user.id)) return; const targetComment = comments.find(c => c.id === commentId); await supabase.from('post_comments').delete().eq('id', commentId); setComments(comments.filter(c => c.id !== commentId)); if (targetComment && targetComment.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: targetComment.author_id, sender_name: currentUsername || '管理员', sender_avatar: currentAvatar, type: 'comment_deleted', title: '你的评论已被删除', content: `你的评论已被管理员删除`, link: `/forum/${postId}` }, token); } };
 
   return (
@@ -184,6 +186,9 @@ export default function PostDetailPage() {
           {post.board_id && boards.find(b => b.id === post.board_id) && (
             <><span>·</span><button onClick={() => { const b = boards.find(b2 => b2.id === post.board_id); if (b) router.push(`/forum?board=${b.slug}`); }} className="px-1.5 py-0.5 text-[14px] sm:text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}>{boards.find(b => b.id === post.board_id)?.name}</button></>
           )}
+          {post.tags && post.tags.length > 0 && post.tags.map(t => (
+            <span key={t.id} className="px-1.5 py-0.5 text-[14px] sm:text-[16px]" style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)', background: 'var(--color-surface)' }}>#{t.name}</span>
+          ))}
           {isAdmin && <><span>·</span><button onClick={handleTogglePin} className="font-medium transition-colors duration-200" style={{ color: post.is_pinned ? 'var(--color-accent)' : 'var(--color-muted)' }}>{post.is_pinned ? '取消置顶' : '置顶'}</button></>}
           {(currentUserId === post.author_id || isAdmin) && <><span>·</span><button onClick={handleDeletePost} className="text-red-500 hover:text-red-600 font-medium transition-colors duration-200">删除</button></>}
           {currentUserId && currentUserId !== post.author_id && <><span>·</span><button onClick={() => setReportTarget({ type: 'post', id: post.id })} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button></>}
