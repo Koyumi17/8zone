@@ -226,7 +226,7 @@ function DownloadsContent() {
         </p>
       )}
 
-      <FileList showTags filterTag={activeTag || undefined} />
+      <FileList showTags showUploader filterTag={activeTag || undefined} />
     </div>
   );
 }

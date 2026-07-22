@@ -2,6 +2,7 @@
 
 import { verifySecurityAction } from '@/lib/verifySecurity';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import FilePreview from '@/components/FilePreview';
@@ -60,6 +61,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
   const [loading, setLoading] = useState(true);
   const [previewFile, setPreviewFile] = useState<FileRecord | null>(null);
   const { user, profile } = useAuth();
+  const router = useRouter();
   const isAdmin = profile?.role === 'admin';
   const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
   const supabase = createClient();
@@ -191,7 +193,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
               </div>
               <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
                 {new Date(file.created_at).toLocaleDateString('zh-CN')}
-                {showUploader && file.uploader_name && <span> · {file.uploader_name}</span>}
+                {showUploader && file.uploader_name && file.uploaded_by && <span> · <button onClick={(e) => { e.stopPropagation(); router.push(`/profile/${file.uploaded_by}`); }} className="transition-colors duration-200 hover:opacity-70">{file.uploader_name}</button></span>}
                 {file.tags && file.tags.length > 0 && (
                   <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
                     {file.tags.map(t => (
