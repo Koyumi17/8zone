@@ -72,7 +72,7 @@ export default function AuthPage() {
 
   const finishLogin = async (token: string, loginEmail: string, loginPassword: string) => {
     // 设置 site_access cookie
-    Cookies.set('site_access', token, { expires: 30, path: '/', sameSite: 'lax' });
+    Cookies.set('site_access', token, { expires: 30, path: '/', sameSite: 'lax', secure: true });
 
     // 建立 Supabase 登录态
     const { error: signInError } = await supabase.auth.signInWithPassword({
