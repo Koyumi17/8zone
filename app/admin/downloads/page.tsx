@@ -118,23 +118,25 @@ export default function AdminDownloadsPage() {
       <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
         <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>上传新文件（直接通过）</h2>
         <form onSubmit={handleUpload} className="space-y-4">
+          <input type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="text-[20px] mb-3 block" style={{ color: 'var(--color-body)' }} />
+          {!file && (
           <div
-            className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 cursor-pointer ${dragOver ? 'opacity-80' : ''}`}
+            className={`border-2 border-dashed rounded-xl p-6 text-center transition-all duration-200 ${dragOver ? 'opacity-80' : ''}`}
             style={{ borderColor: dragOver ? 'var(--color-accent)' : 'var(--color-hairline)', background: dragOver ? 'var(--color-surface)' : 'var(--color-canvas)' }}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
             onDrop={(e) => { e.preventDefault(); setDragOver(false); const dropped = e.dataTransfer.files?.[0]; if (dropped) { fileRef.current = dropped; setFile(dropped); } }}
-            onClick={() => document.getElementById('fileInput')?.click()}
           >
-            <span className="text-4xl block mb-3">📁</span>
-            <p className="font-[family-name:var(--font-body)] text-[20px] font-medium mb-1" style={{ color: 'var(--color-ink)' }}>
-              {file ? file.name : '点击或拖拽文件到此处'}
-            </p>
-            <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
-              {file && file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : file ? '已选取' : '支持文档/图片/文本/音频，禁止视频、压缩包及可执行文件'}
-            </p>
-            <input id="fileInput" type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="sr-only" required />
+            <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>或拖拽文件到此处</p>
           </div>
+          )}
+          {file && (
+          <div className="flex items-center gap-3 p-3 rounded-lg" style={{ background: 'var(--color-surface)' }}>
+            <span className="text-[20px] font-medium truncate flex-1" style={{ color: 'var(--color-ink)' }}>{file.name}</span>
+            <span className="text-[20px] flex-shrink-0" style={{ color: 'var(--color-muted)' }}>{file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : '大小未知'}</span>
+            <button type="button" onClick={() => { fileRef.current = null; setFile(null); }} className="text-[20px] font-medium transition-colors duration-200 hover:opacity-70 flex-shrink-0" style={{ color: 'var(--color-error)' }}>移除</button>
+          </div>
+          )}
           {error && <p className="text-[20px] text-red-500">{error}</p>}
           {success && <p className="text-[20px]" style={{ color: 'var(--color-accent)' }}>{success}</p>}
 
