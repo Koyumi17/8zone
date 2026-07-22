@@ -33,7 +33,7 @@ export default function Home() {
           <div className="flex items-center justify-center">
             <a
               href="/forum"
-              className="inline-flex items-center justify-center h-16 px-10 rounded-lg text-[20px] sm:text-[28px] font-medium text-white transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl btn-press"
+              className="inline-flex items-center justify-center h-16 px-10 rounded-none text-[20px] sm:text-[28px] font-medium text-white transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl btn-press"
               style={{
                 background: 'var(--color-accent)',
                 boxShadow: '0 4px 20px rgba(217,119,87,0.35)',
