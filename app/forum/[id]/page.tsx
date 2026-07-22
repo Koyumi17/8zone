@@ -238,79 +238,51 @@ export default function PostDetailPage() {
         {comments.length === 0 ? <p className="text-center text-[16px] sm:text-[20px] py-6 sm:py-8" style={{ color: 'var(--color-muted)' }}>暂无评论</p> : (() => {
           const topLevel = comments.filter(c => !c.parent_id);
           const getReplies = (parentId: number) => comments.filter(c => c.parent_id === parentId).sort((a, b) => (b.score || 0) - (a.score || 0) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-          return (
-          <div className="space-y-4 sm:space-y-5">
-            {topLevel.map((c) => {
-              const replies = getReplies(c.id);
-              const showAll = expandedParents.has(c.id);
-              const visibleReplies = showAll ? replies : replies.slice(0, 3);
-              const hiddenCount = replies.length - 3;
-              return (
-              <div key={c.id} className="pb-4 sm:pb-5" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
-                <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className="text-[14px] sm:text-[20px] font-medium" style={{ color: 'var(--color-ink)' }}>{c.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(c.created_at).toLocaleString('zh-CN')}</span></div>{(isAdmin || currentUserId === c.author_id) && <button onClick={() => handleDeleteComment(c.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}
-  {(currentUserId && currentUserId !== c.author_id) && <button onClick={() => setReportTarget({ type: 'comment', id: c.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div>
-                {c.content.length > 150 && !expandedComments.has(c.id) ? (
+          const renderComment = (comment: Comment, depth: number): React.ReactNode => {
+            const childReplies = getReplies(comment.id);
+            const hasKids = childReplies.length > 0;
+            const showKids = depth === 0 ? true : expandedParents.has(comment.id);
+            return (
+              <div key={comment.id} className={depth === 0 ? 'pb-4 sm:pb-5' : 'ml-4 sm:ml-6 pl-3 sm:pl-4 py-2 mb-2'} style={depth === 0 ? { borderBottom: '1px solid var(--color-hairline)' } : { borderLeft: '2px solid var(--color-hairline)' }}>
+                <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className={depth > 0 ? 'text-[14px] sm:text-[16px]' : 'text-[14px] sm:text-[20px]'} style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{comment.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(comment.created_at).toLocaleString('zh-CN')}</span></div><div className="flex items-center gap-2">{(isAdmin || currentUserId === comment.author_id) && <button onClick={() => handleDeleteComment(comment.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}{currentUserId && currentUserId !== comment.author_id && <button onClick={() => setReportTarget({ type: 'comment', id: comment.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div></div>
+                {comment.content.length > 150 && !expandedComments.has(comment.id) ? (
                   <>
-                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{c.content}</p>
-                    <button onClick={() => toggleComment(c.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{comment.content}</p>
+                    <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
                   </>
                 ) : (
                   <>
-                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{c.content}</p>
-                    {c.content.length > 150 && <button onClick={() => toggleComment(c.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{comment.content}</p>
+                    {comment.content.length > 150 && <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
                   </>
                 )}
                 <div className="flex items-center gap-1 sm:gap-2 mb-2">
-                  <button onClick={() => handleCommentVote(c.id, 1)} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{c.score && c.score > 0 ? ` ${c.score}` : ''}</button>
-                  <button onClick={() => handleCommentVote(c.id, -1)} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 py-0.5 transition-colors duration-200" style={{ color: c.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{c.score && c.score < 0 ? ` ${Math.abs(c.score)}` : ''}</button>
-                  {currentUserId && <button onClick={() => { setReplyTo(replyTo === c.id ? null : c.id); setReplyContent(''); }} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>{replyTo === c.id ? '取消回复' : '回复'}</button>}
+                  <button onClick={() => handleCommentVote(comment.id, 1)} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 py-0.5 transition-colors duration-200" style={{ color: comment.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>{comment.score && comment.score > 0 ? `好评 ${comment.score}` : '好评'}</button>
+                  <button onClick={() => handleCommentVote(comment.id, -1)} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 py-0.5 transition-colors duration-200" style={{ color: comment.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>{comment.score && comment.score < 0 ? `差评 ${Math.abs(comment.score)}` : '差评'}</button>
+                  {currentUserId && <button onClick={() => { setReplyTo(replyTo === comment.id ? null : comment.id); setReplyContent(''); }} className="text-[14px] sm:text-[20px] px-1.5 sm:px-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>{replyTo === comment.id ? '取消回复' : '回复'}</button>}
                 </div>
-                {visibleReplies.map(r => (
-                  <div key={r.id} className="ml-4 sm:ml-6 pl-3 sm:pl-4 py-2 mb-2" style={{ borderLeft: '2px solid var(--color-hairline)' }}>
-                    <div className="flex items-center gap-2 mb-1"><span className="text-[14px] sm:text-[16px] font-medium" style={{ color: 'var(--color-ink)' }}>{r.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(r.created_at).toLocaleString('zh-CN')}</span>{(isAdmin || currentUserId === r.author_id) && <button onClick={() => handleDeleteComment(r.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200 ml-auto">删除</button>}</div>
-                    {r.content.length > 150 && !expandedComments.has(r.id) ? (
-                      <>
-                        <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{r.content}</p>
-                        <button onClick={() => toggleComment(r.id)} className="text-[14px] sm:text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{r.content}</p>
-                        {r.content.length > 150 && <button onClick={() => toggleComment(r.id)} className="text-[14px] sm:text-[20px] mb-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
-                      </>
-                    )}
-                    <div className="flex items-center gap-1 sm:gap-2">
-                      <button onClick={() => handleCommentVote(r.id, 1)} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{r.score && r.score > 0 ? ` ${r.score}` : ''}</button>
-                      <button onClick={() => handleCommentVote(r.id, -1)} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{r.score && r.score < 0 ? ` ${Math.abs(r.score)}` : ''}</button>
-                      {currentUserId && <button onClick={() => { setReplyTo(replyTo === r.id ? null : r.id); setReplyContent(''); }} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>{replyTo === r.id ? '取消回复' : '回复'}</button>}
-                    </div>
-                    {replyTo === r.id && (
-                      <div className="mt-2">
-                        <textarea value={replyContent} onChange={(e) => setReplyContent(e.target.value)} className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-[14px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的回复..." rows={2} maxLength={2000} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitReply(r.id); } }} />
-                        <div className="flex items-center gap-2">
-                          <span className="text-[14px] sm:text-[20px]" style={{ color: replyContent.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{replyContent.length}/2000</span>
-                          <button onClick={() => handleSubmitReply(r.id)} disabled={!replyContent.trim()} className="px-3 py-1 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>回复</button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {hiddenCount > 0 && (
-                  <button onClick={() => toggleReplies(c.id)} className="ml-4 sm:ml-6 text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-2" style={{ color: 'var(--color-accent)' }}>
-                    {showAll ? '收起回复' : `展开剩余 ${hiddenCount} 条回复`}
-                  </button>
+                {hasKids && !showKids && (
+                  <button onClick={() => toggleReplies(comment.id)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-2" style={{ color: 'var(--color-accent)' }}>展开 {childReplies.length} 条回复</button>
                 )}
-                {replyTo === c.id && (
-                  <div className="ml-4 sm:ml-6 mt-2">
-                    <textarea value={replyContent} onChange={(e) => setReplyContent(e.target.value)} className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-[14px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的回复..." rows={2} maxLength={2000} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitReply(replyTo!); } }} />
+                {hasKids && showKids && childReplies.map(r => renderComment(r, depth + 1))}
+                {hasKids && showKids && (
+                  <button onClick={() => toggleReplies(comment.id)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mt-1" style={{ color: 'var(--color-accent)' }}>收起回复</button>
+                )}
+                {replyTo === comment.id && (
+                  <div className="mt-2">
+                    <textarea value={replyContent} onChange={(e) => setReplyContent(e.target.value)} className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-[14px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的回复..." rows={2} maxLength={2000} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitReply(comment.id); } }} />
                     <div className="flex items-center gap-2">
                       <span className="text-[14px] sm:text-[20px]" style={{ color: replyContent.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{replyContent.length}/2000</span>
-                      <button onClick={() => handleSubmitReply(c.id)} disabled={!replyContent.trim()} className="px-3 py-1 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>回复</button>
+                      <button onClick={() => handleSubmitReply(comment.id)} disabled={!replyContent.trim()} className="px-3 py-1 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>回复</button>
                     </div>
                   </div>
                 )}
               </div>
-            )})}
+            );
+          };
+          return (
+          <div className="space-y-4 sm:space-y-5">
+            {topLevel.map((c) => renderComment(c, 0))}
           </div>
           );
         })()}
