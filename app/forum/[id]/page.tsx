@@ -88,7 +88,7 @@ export default function PostDetailPage() {
       const postTags: Tag[] = (tagsData.data || []).map((r: any) => r.tags).filter(Boolean);
       setPost({ ...postData, author_username: profileData?.username || '未知用户', score, user_vote: userVoteData.data?.vote_value || null, tags: postTags });
 
-      if (postData.privacy_type === 'key_protected' && !isAuthor && !isAdmin && postData.access_key && postData.access_key.trim()) {
+      if (postData.privacy_type === 'key_protected' && postData.access_key && postData.access_key.trim()) {
         setKeyVerified(false);
       } else {
         setKeyVerified(true);
