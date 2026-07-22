@@ -186,37 +186,37 @@ function ForumContent() {
       ) : (
         <AnimatedList className="space-y-3">
           {posts.map((post) => (
-            <Link key={post.id} href={`/forum/${post.id}`} className="block p-4 sm:p-6 card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-              <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 inline-flex items-center gap-2" style={{ color: 'var(--color-ink)' }}>
+            <div key={post.id} onClick={() => router.push(`/forum/${post.id}`)} className="block p-4 sm:p-6 card-lift cursor-pointer" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+              <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 flex flex-wrap items-center gap-2" style={{ color: 'var(--color-ink)', pointerEvents: 'none' }}>
                 {post.is_pinned && <span className="text-[14px] sm:text-[18px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'white', background: 'var(--color-accent)' }}>置顶</span>}
-                {post.title}
+                <span>{post.title}</span>
                 {post.privacy_type === 'key_protected' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>密钥</span>}
                 {post.privacy_type === 'self_only' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>私有</span>}
                 {post.privacy_type === 'restricted' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>受限</span>}
               </h2>
-              <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed line-clamp-2 mb-3 sm:mb-4 break-words" style={{ color: 'var(--color-body)' }}>{post.content}</p>
+              <div className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed line-clamp-2 mb-3 sm:mb-4 break-words" style={{ color: 'var(--color-body)', pointerEvents: 'none' }}>{post.content}</div>
               <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>
-                <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</span>
+                <span onClick={(e) => { e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)', pointerEvents: 'auto' }}>{post.author_username}</span>
                 <span>{new Date(post.created_at).toLocaleDateString('zh-CN')}</span>
                 {post.status === 'pending' && <span className="px-2 py-0.5 text-[14px] sm:text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span>}
                 {post.board_id && (
-                  <span onClick={(e) => { e.preventDefault(); e.stopPropagation(); const board = boards.find(b => b.id === post.board_id); if (board) router.push(`/forum?board=${board.slug}`); }}
+                  <span onClick={(e) => { e.stopPropagation(); const board = boards.find(b => b.id === post.board_id); if (board) router.push(`/forum?board=${board.slug}`); }}
                     className="px-1.5 py-0.5 text-[14px] sm:text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
-                    style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}
+                    style={{ color: 'var(--color-accent)', background: 'var(--color-surface)', pointerEvents: 'auto' }}
                   >{boards.find(b => b.id === post.board_id)?.name}</span>
                 )}
                 {post.tags && post.tags.length > 0 && (
                   <span className="flex flex-wrap gap-1">
                     {post.tags.map(t => (
-                      <span key={t.id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/forum?tag=${encodeURIComponent(t.name)}`); }}
+                      <span key={t.id} onClick={(e) => { e.stopPropagation(); router.push(`/forum?tag=${encodeURIComponent(t.name)}`); }}
                         className="px-1.5 py-0.5 text-[14px] sm:text-[16px] cursor-pointer transition-colors duration-200 hover:opacity-70"
-                        style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)', background: 'var(--color-surface)' }}
+                        style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)', background: 'var(--color-surface)', pointerEvents: 'auto' }}
                       >#{t.name}</span>
                     ))}
                   </span>
                 )}
               </div>
-            </Link>
+            </div>
           ))}
         </AnimatedList>
       )}
