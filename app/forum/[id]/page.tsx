@@ -241,7 +241,7 @@ export default function PostDetailPage() {
           const renderComment = (comment: Comment, depth: number): React.ReactNode => {
             const childReplies = getReplies(comment.id);
             const hasKids = childReplies.length > 0;
-            const showKids = depth === 0 ? true : expandedParents.has(comment.id);
+            const showKids = depth === 0 ? !expandedParents.has(comment.id) : expandedParents.has(comment.id);
             return (
               <div key={comment.id} className={depth === 0 ? 'pb-4 sm:pb-5' : 'ml-4 sm:ml-6 pl-3 sm:pl-4 py-2 mb-2'} style={depth === 0 ? { borderBottom: '1px solid var(--color-hairline)' } : { borderLeft: '2px solid var(--color-hairline)' }}>
                 <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className={depth > 0 ? 'text-[14px] sm:text-[16px]' : 'text-[14px] sm:text-[20px]'} style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{comment.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(comment.created_at).toLocaleString('zh-CN')}</span></div><div className="flex items-center gap-2">{(isAdmin || currentUserId === comment.author_id) && <button onClick={() => handleDeleteComment(comment.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}{currentUserId && currentUserId !== comment.author_id && <button onClick={() => setReportTarget({ type: 'comment', id: comment.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div></div>
