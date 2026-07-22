@@ -47,20 +47,21 @@ function DownloadsContent() {
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !user) { setUploadError('请选择一个文件'); return; }
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const selectedFile = file; // 拿闭包快照，防止异步时状态被覆盖
+    if (!selectedFile || !selectedFile.name || !user) { setUploadError('请选择一个文件'); return; }
+    const ext = selectedFile.name.split('.').pop()?.toLowerCase() || '';
     if (!ALLOWED_EXTENSIONS.includes(ext)) { setUploadError('不支持的文件类型，仅允许上传可预览的文档、图片、文本或音频文件'); return; }
-    if (IMG_EXTS.includes(ext) && file.size > 100 * 1024 * 1024) { setUploadError('图片文件不得超过 100MB'); return; }
+    if (IMG_EXTS.includes(ext) && selectedFile.size > 100 * 1024 * 1024) { setUploadError('图片文件不得超过 100MB'); return; }
 
     setUploading(true); setUploadError(''); setUploadSuccess('');
-    const fileExt = file.name.split('.').pop();
+    const fileExt = selectedFile.name.split('.').pop();
     const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
     const filePath = `public/${fileName}`;
-    const { error: uploadErr } = await supabase.storage.from('downloads').upload(filePath, file);
+    const { error: uploadErr } = await supabase.storage.from('downloads').upload(filePath, selectedFile);
     if (uploadErr) { setUploadError(`上传失败: ${uploadErr.message}`); setUploading(false); return; }
     const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
     const { error: dbError, data: inserted } = await supabase.from('downloads').insert({
-      file_name: file.name,
+      file_name: selectedFile.name,
       file_url: urlData.publicUrl,
       uploaded_by: user.id,
       status: 'pending',
@@ -88,7 +89,7 @@ function DownloadsContent() {
       for (const admin of admins) {
         await sendNotification({
           recipient_id: admin.id, type: 'file_pending',
-          title: '有新文件待审核', content: `${profile?.username || user.email} 上传了《${file.name}》，等待审核`, link: '/admin/downloads',
+          title: '有新文件待审核', content: `${profile?.username || user.email} 上传了《${selectedFile.name}》，等待审核`, link: '/admin/downloads',
         }, token);
       }
     }
@@ -150,7 +151,7 @@ function DownloadsContent() {
                 {file ? file.name : '点击或拖拽文件到此处'}
               </p>
               <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
-                {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : '仅支持可预览文件：文档、图片、文本、音频'}
+                {file && file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : file ? '已选取' : '仅支持可预览文件：文档、图片、文本、音频'}
               </p>
               <input id="publicFileInput" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="sr-only" required />
             </div>
@@ -190,7 +191,7 @@ function DownloadsContent() {
               {tagRequestMsg && <p className="text-[20px] mt-1" style={{ color: tagRequestMsg.includes('提交') ? 'var(--color-accent)' : 'var(--color-error)' }}>{tagRequestMsg}</p>}
             </div>
 
-            <button type="submit" disabled={uploading || !file} className="px-6 py-2 text-[20px] font-medium text-white rounded-lg transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>
+            <button type="submit" disabled={uploading || !file || !file.name} className="px-6 py-2 text-[20px] font-medium text-white rounded-lg transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>
               {uploading ? '上传中...' : '提交审核'}
             </button>
           </form>
