@@ -202,12 +202,12 @@ export default function PostDetailPage() {
         )}
         <div className="relative">
           <div className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}>{post.content}</div>
-          {post.content.length > 300 && (
-            <button onClick={() => setContentExpanded(!contentExpanded)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-6 sm:mb-8" style={{ color: 'var(--color-accent)' }}>
+          {post.content.length > 150 && (
+            <button onClick={() => setContentExpanded(!contentExpanded)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mt-2 mb-6 sm:mb-8" style={{ color: 'var(--color-accent)' }}>
               {contentExpanded ? '收起' : '展开全文'}
             </button>
           )}
-          {post.content.length <= 300 && <div className="mb-6 sm:mb-8" />}
+          {post.content.length <= 150 && <div className="mb-6 sm:mb-8" />}
         </div>
         <div className="flex items-center gap-2 sm:gap-3 pt-4 sm:pt-6" style={{ borderTop: '1px solid var(--color-hairline)' }}>
           <button onClick={() => handlePostVote(1)} className="px-3 sm:px-4 py-1.5 sm:py-2 text-[14px] sm:text-[20px] font-medium transition-colors duration-200" style={post.user_vote === 1 ? { background: 'var(--color-accent)', color: 'white' } : { background: 'var(--color-surface)', color: 'var(--color-body)' }}>好评</button>
