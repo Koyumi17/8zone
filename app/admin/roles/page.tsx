@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
@@ -66,10 +67,10 @@ export default function RolesPage() {
         {users.map(u => (
           <div key={u.id} className="flex items-center justify-between p-4" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
             <div>
-              <span className="font-[family-name:var(--font-heading)] text-[20px] font-medium" style={{ color: u.username === webmasterUsername ? 'var(--color-webmaster)' : 'var(--color-ink)' }}>
+              <Link href={`/profile/${u.id}`} className="font-[family-name:var(--font-heading)] text-[20px] font-medium transition-colors duration-200 hover:opacity-70" style={{ color: u.username === webmasterUsername ? 'var(--color-webmaster)' : 'var(--color-ink)' }}>
                 {u.username}
                 {u.username === webmasterUsername && <span className="ml-2 text-[20px]" style={{ color: 'var(--color-muted)' }}>站长</span>}
-              </span>
+              </Link>
               <span className="text-[20px] ml-3" style={{ color: 'var(--color-muted)' }}>{new Date(u.created_at).toLocaleDateString('zh-CN')}</span>
             </div>
             {isWebmaster && u.username !== webmasterUsername && u.id !== user!.id ? (
