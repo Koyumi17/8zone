@@ -282,7 +282,17 @@ export default function PostDetailPage() {
                     <div className="flex items-center gap-1 sm:gap-2">
                       <button onClick={() => handleCommentVote(r.id, 1)} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>好评{r.score && r.score > 0 ? ` ${r.score}` : ''}</button>
                       <button onClick={() => handleCommentVote(r.id, -1)} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200" style={{ color: r.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>差评{r.score && r.score < 0 ? ` ${Math.abs(r.score)}` : ''}</button>
+                      {currentUserId && <button onClick={() => { setReplyTo(replyTo === r.id ? null : r.id); setReplyContent(''); }} className="text-[14px] sm:text-[20px] px-1 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>{replyTo === r.id ? '取消回复' : '回复'}</button>}
                     </div>
+                    {replyTo === r.id && (
+                      <div className="mt-2">
+                        <textarea value={replyContent} onChange={(e) => setReplyContent(e.target.value)} className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-[14px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的回复..." rows={2} maxLength={2000} onKeyDown={(e) => { if (e.key === 'Enter' && (!e.altKey)) { e.preventDefault(); handleSubmitReply(r.id); } }} />
+                        <div className="flex items-center gap-2">
+                          <span className="text-[14px] sm:text-[20px]" style={{ color: replyContent.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{replyContent.length}/2000</span>
+                          <button onClick={() => handleSubmitReply(r.id)} disabled={!replyContent.trim()} className="px-3 py-1 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>回复</button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
                 {hiddenCount > 0 && (
