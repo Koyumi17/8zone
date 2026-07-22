@@ -82,10 +82,11 @@ export default function PostDetailPage() {
       const [scoreData, userVoteData, tagsData] = await Promise.all([
         supabase.from('post_votes').select('vote_value').eq('post_id', postId),
         user ? supabase.from('post_votes').select('vote_value').eq('post_id', postId).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
-        supabase.from('post_tags').select('tags!inner(id, name, is_admin_only)').eq('post_id', postId),
+        supabase.from('post_tags').select('tag_id, tags(id, name, is_admin_only)').eq('post_id', postId),
       ]);
       const score = scoreData.data?.reduce((acc: number, v: { vote_value: number }) => acc + v.vote_value, 0) || 0;
-      setPost({ ...postData, author_username: profileData?.username || '未知用户', score, user_vote: userVoteData.data?.vote_value || null, tags: (tagsData.data || []).map((r: any) => r.tags) });
+      const postTags: Tag[] = (tagsData.data || []).map((r: any) => r.tags).filter(Boolean);
+      setPost({ ...postData, author_username: profileData?.username || '未知用户', score, user_vote: userVoteData.data?.vote_value || null, tags: postTags });
 
       if (postData.privacy_type === 'key_protected' && !isAuthor && !isAdmin && postData.access_key) {
         setKeyVerified(false);
