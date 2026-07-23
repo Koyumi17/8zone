@@ -141,7 +141,7 @@ export default function NavBar() {
                 <button onClick={() => setStationOpen(!stationOpen)} className="font-[family-name:var(--font-body)] text-[20px] font-[550] transition-colors duration-200 hover:opacity-70 inline-flex items-center gap-1" style={{ color: 'var(--color-accent)' }}>站务</button>
                 {stationOpen && (
                   <div className="absolute right-0 mt-2 w-36 shadow-lg border py-1 z-50 animate-dropdown" style={{ background: 'var(--color-canvas)', borderColor: 'var(--color-hairline)' }}>
-                    <Link href="/admin/roles" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>角色</Link>
+                    <Link href="/admin/roles" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>成员</Link>
                     <Link href="/admin/penalties" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>处罚管理</Link>
                     <Link href="/admin/reports" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>举报管理</Link>
                     <Link href="/admin/announcements" className="block px-4 py-1.5 text-[20px] font-[550] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }} onClick={() => setStationOpen(false)}>全站公告</Link>
@@ -253,7 +253,7 @@ export default function NavBar() {
                   )}
                   {isAdmin && (
                     <div className="flex flex-wrap gap-2">
-                      <Link href="/admin/roles" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>角色</Link>
+                      <Link href="/admin/roles" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>成员</Link>
                       <Link href="/admin/penalties" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>处罚管理</Link>
                       <Link href="/admin/reports" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>举报管理</Link>
                       <Link href="/admin/announcements" className="px-3 py-1.5 text-[18px] font-[550] rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }} onClick={() => setMobileOpen(false)}>全站公告</Link>
