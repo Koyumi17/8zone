@@ -2,10 +2,16 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+let _supabaseAdmin: ReturnType<typeof createClient> | null = null;
+function getSupabaseAdmin() {
+  if (!_supabaseAdmin) {
+    _supabaseAdmin = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
+  }
+  return _supabaseAdmin;
+}
 
 // 缓存 IP 黑名单，5 分钟刷新一次
 let cachedIps: Set<string> = new Set();
@@ -13,7 +19,7 @@ let lastFetch = 0;
 
 async function getBlockedIps(): Promise<Set<string>> {
   if (Date.now() - lastFetch < 300_000) return cachedIps;
-  const { data } = await supabaseAdmin.from('ip_blacklist').select('ip');
+  const { data } = await getSupabaseAdmin().from('ip_blacklist').select('ip');
   cachedIps = new Set((data || []).map((r: { ip: string }) => r.ip));
   lastFetch = Date.now();
   return cachedIps;
@@ -124,7 +130,7 @@ async function checkSupabaseSession(request: NextRequest): Promise<boolean> {
     const cached = sessionCache.get(accessToken);
     if (cached && Date.now() < cached.expires) return cached.valid;
 
-    const { data: { user } } = await supabaseAdmin.auth.getUser(accessToken);
+    const { data: { user } } = await getSupabaseAdmin().auth.getUser(accessToken);
     const valid = !!user;
     // 只缓存成功结果，失败不缓存——防止网络抖动导致已登录用户被持续弹回
     if (valid) {
