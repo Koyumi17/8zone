@@ -91,7 +91,7 @@ async function verifyToken(token: string): Promise<boolean> {
 // getUser 结果缓存：避免每次请求都调 Supabase API
 const sessionCache = new Map<string, { valid: boolean; expires: number }>();
 
-/** 从请求中提取并验证 Supabase session（优先检查，SDK 更可靠） */
+/** 从请求中提取并验证 Supabase session */
 async function checkSupabaseSession(request: NextRequest): Promise<boolean> {
   const cookieName = 'sb-eogtrhxzulronvldofon-auth-token';
   const supabaseCookie = request.cookies.get(cookieName);
@@ -126,9 +126,13 @@ async function checkSupabaseSession(request: NextRequest): Promise<boolean> {
 
     const { data: { user } } = await supabaseAdmin.auth.getUser(accessToken);
     const valid = !!user;
-    sessionCache.set(accessToken, { valid, expires: Date.now() + 60_000 });
+    // 只缓存成功结果，失败不缓存——防止网络抖动导致已登录用户被持续弹回
+    if (valid) {
+      sessionCache.set(accessToken, { valid: true, expires: Date.now() + 60_000 });
+    }
     return valid;
   } catch {
+    // 网络错误时不缓存，下次请求重试 Supabase
     return false;
   }
 }
