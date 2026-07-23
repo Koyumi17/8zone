@@ -12,7 +12,7 @@ const ROLES = ['user', 'moderator', 'admin'] as const;
 const ROLE_LABELS: Record<string, string> = { user: '用户', moderator: '审核员', admin: '管理员' };
 const ROLE_COLORS: Record<string, string> = { user: 'var(--color-body)', moderator: 'var(--color-accent)', admin: 'var(--color-admin)' };
 
-type UserProfile = { id: string; username: string; role: string; created_at: string };
+type UserProfile = { id: string; username: string; role: string; created_at: string; key_prefix: string | null };
 
 export default function RolesPage() {
   const [users, setUsers] = useState<UserProfile[]>([]); const [loading, setLoading] = useState(true);
@@ -27,8 +27,14 @@ export default function RolesPage() {
   }, [user, profile]);
 
   const fetchUsers = async () => {
-    const { data } = await supabase.from('profiles').select('id, username, role, created_at').order('created_at', { ascending: false });
-    setUsers(data || []);
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) { setLoading(false); return; }
+    const res = await fetch('/api/admin/members', { headers: { Authorization: `Bearer ${token}` } });
+    if (res.ok) {
+      const data = await res.json();
+      setUsers(data.users || []);
+    }
     setLoading(false);
   };
 
@@ -68,6 +74,7 @@ export default function RolesPage() {
           <div key={u.id} className="flex items-center justify-between p-4" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
             <div>
               <Link href={`/profile/${u.id}`} className="font-[family-name:var(--font-heading)] text-[20px] font-medium transition-colors duration-200 hover:opacity-70" style={{ color: u.username === webmasterUsername ? 'var(--color-webmaster)' : 'var(--color-ink)' }}>
+                {u.key_prefix && <span style={{ color: 'var(--color-muted)' }}>{u.key_prefix} </span>}
                 {u.username}
                 {u.username === webmasterUsername && <span className="ml-2 text-[20px]" style={{ color: 'var(--color-muted)' }}>站长</span>}
               </Link>
