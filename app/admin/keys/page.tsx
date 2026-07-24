@@ -69,12 +69,17 @@ export default function AdminKeysPage() {
   };
 
   const getNextKeyNumber = (): string => {
-    let maxNum = 0;
-    keys.forEach((k) => {
-      const num = parseInt(k.key_value.split('-')[0], 10);
-      if (!isNaN(num) && num > maxNum) maxNum = num;
-    });
-    return String(maxNum + 1).padStart(3, '0');
+    const nums = keys
+      .map(k => parseInt(k.key_value.split('-')[0], 10))
+      .filter(n => !isNaN(n))
+      .sort((a, b) => a - b);
+    // 找第一个空缺编号
+    let next = 1;
+    for (const n of nums) {
+      if (n === next) next++;
+      else if (n > next) break;
+    }
+    return String(next).padStart(3, '0');
   };
 
   const getToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };
