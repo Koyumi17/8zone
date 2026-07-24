@@ -2,18 +2,20 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 
+type PromptOptions = { inputType?: 'password' | 'textarea'; placeholder?: string };
 type ModalState = {
   isOpen: boolean;
   mode: 'confirm' | 'prompt';
   title: string;
   message: string;
+  promptOptions: PromptOptions;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   resolve: (value: any) => void;
 };
 
 export type ConfirmModalContextType = {
   confirm: (message: string, title?: string) => Promise<boolean>;
-  prompt: (message: string, title?: string) => Promise<string | null>;
+  prompt: (message: string, title?: string, options?: PromptOptions) => Promise<string | null>;
 };
 
 const ConfirmModalContext = createContext<ConfirmModalContextType>({
@@ -31,24 +33,26 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
     mode: 'confirm',
     title: '',
     message: '',
+    promptOptions: {},
     resolve: () => undefined,
   });
   const [inputValue, setInputValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const confirm = useCallback(
     (message: string, title = '确认操作'): Promise<boolean> =>
       new Promise((resolve) => {
-        setModal({ isOpen: true, mode: 'confirm', title, message, resolve });
+        setModal({ isOpen: true, mode: 'confirm', title, message, promptOptions: {}, resolve });
         setInputValue('');
       }),
     []
   );
 
   const prompt = useCallback(
-    (message: string, title = '安全验证'): Promise<string | null> =>
+    (message: string, title = '安全验证', options?: PromptOptions): Promise<string | null> =>
       new Promise((resolve) => {
-        setModal({ isOpen: true, mode: 'prompt', title, message, resolve });
+        setModal({ isOpen: true, mode: 'prompt', title, message, promptOptions: options || {}, resolve });
         setInputValue('');
       }),
     []
@@ -77,15 +81,22 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     if (modal.isOpen && modal.mode === 'prompt') {
-      setTimeout(() => inputRef.current?.focus(), 100);
+      setTimeout(() => {
+        if (modal.promptOptions.inputType === 'textarea') {
+          textareaRef.current?.focus();
+        } else {
+          inputRef.current?.focus();
+        }
+      }, 100);
     }
-  }, [modal.isOpen, modal.mode]);
+  }, [modal.isOpen, modal.mode, modal.promptOptions.inputType]);
 
   useEffect(() => {
     if (!modal.isOpen) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') handleCancel();
-      if (e.key === 'Enter' && modal.isOpen) handleConfirm();
+      // 不在 textarea 中按 Enter 时确认（允许换行）
+      if (e.key === 'Enter' && modal.isOpen && !(e.target instanceof HTMLTextAreaElement)) handleConfirm();
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
@@ -116,7 +127,17 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
             {modal.message}
           </p>
 
-          {modal.mode === 'prompt' && (
+          {modal.mode === 'prompt' && modal.promptOptions.inputType === 'textarea' ? (
+            <textarea
+              ref={textareaRef}
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              rows={3}
+              className="w-full px-4 py-3 text-[20px] transition-all duration-200 mb-6 resize-none"
+              style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
+              placeholder={modal.promptOptions.placeholder || '请输入'}
+            />
+          ) : modal.mode === 'prompt' ? (
             <input
               ref={inputRef}
               type="password"
@@ -126,7 +147,7 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
               style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
               placeholder="请输入密码"
             />
-          )}
+          ) : null}
 
           <div className="flex justify-end gap-3">
             <button

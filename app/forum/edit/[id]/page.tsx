@@ -114,7 +114,7 @@ export default function EditPostPage() {
           <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="标题" />
         </div>
         <div><label className="block text-[16px] sm:text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>内容</label>
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="内容（不超过10000字）" rows={10} maxLength={10000} />
+          <textarea value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.altKey) { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; setContent(v => v.slice(0, s) + '\n' + v.slice(t.selectionEnd)); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (e.key === 'Enter') { e.preventDefault(); handleSave(); } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="内容（不超过10000字 · Enter 发送 · Alt+Enter 换行）" rows={10} maxLength={10000} />
         </div>
 
         {/* 标签 */}
