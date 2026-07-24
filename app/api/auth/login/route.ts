@@ -1,18 +1,24 @@
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin, getServerSecret } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
-import { createHash } from 'crypto';
+import { createHmac } from 'crypto';
 
 export const runtime = 'nodejs';
 
-const supabaseAdmin = createClient(
+const supabaseAdmin = getSupabaseAdmin();
+
+// 用于密码验证的普通客户端（signInWithPassword 需要 anon key）
+import { createClient } from '@supabase/supabase-js';
+const supabaseClient = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
 function signToken(keyValue: string): string {
-  const secret = process.env.SERVER_SECRET!;
-  const signature = createHash('sha256').update(keyValue + ':' + secret).digest('hex');
-  return `${keyValue}.${signature}`;
+  const secret = getServerSecret();
+  const exp = Math.floor(Date.now() / 1000) + 72 * 3600; // 72 小时过期
+  const payload = Buffer.from(JSON.stringify({ k: keyValue, exp })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('hex');
+  return `${payload}.${signature}`;
 }
 
 function getClientIp(request: Request): string {
@@ -36,7 +42,7 @@ async function getRulesAccepted(userId: string): Promise<boolean> {
   }
 }
 
-// 速率限制：同一 IP 每分钟最多 10 次登录尝试
+// 速率限制：同一 IP 每分钟最多 10 次登录尝试（per-instance，内存存储，重启清零）
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const WINDOW_MS = 60_000;
 const LOGIN_MAX = 10;
@@ -101,61 +107,43 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '密钥无效或已被禁用' }, { status: 403 });
     }
 
-    // 2. 如果密钥已被使用
+    // 2. 如果密钥已被使用 — 验证密码后登录
     if (keyData.used_by) {
       const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(keyData.used_by);
       const boundEmail = authUser?.user?.email?.toLowerCase();
 
-      if (boundEmail === trimmedEmail) {
-        await updateLastIp(keyData.used_by, clientIp);
-        const rulesAccepted = await getRulesAccepted(keyData.used_by);
-        const token = signToken(trimmedKey);
-        return NextResponse.json({ token, newUser: false, rulesAccepted, userId: keyData.used_by });
-      } else {
+      if (boundEmail !== trimmedEmail) {
         return NextResponse.json({ error: '密钥已被其他人使用' }, { status: 403 });
       }
+
+      // 验证密码
+      const { error: signInError } = await supabaseClient.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+      if (signInError) {
+        return NextResponse.json({ error: '密码错误' }, { status: 403 });
+      }
+
+      await updateLastIp(keyData.used_by, clientIp);
+      const rulesAccepted = await getRulesAccepted(keyData.used_by);
+      const token = signToken(trimmedKey);
+      return NextResponse.json({ token, newUser: false, rulesAccepted, userId: keyData.used_by });
     }
 
-    // 3. 密钥未被使用 → 通过 RPC 查找邮箱是否已注册（避免全量 listUsers）
+    // 3. 密钥未被使用 → 通过 RPC 查找邮箱是否已注册
+    //    已注册用户不能通过新密钥登录，必须用已绑定的密钥
     const existingAuthUser = await findUserByEmail(trimmedEmail);
 
     if (existingAuthUser) {
-      // 确保 profile 存在（绑 key 的外键约束要求 profiles 里有记录）
-      // 已有用户只更新 last_ip，不覆盖已有的昵称
-      const { data: existingProfile } = await supabaseAdmin
-        .from('profiles')
-        .select('id')
-        .eq('id', existingAuthUser.id)
-        .maybeSingle();
-
-      if (existingProfile) {
-        await supabaseAdmin.from('profiles').update({ last_ip: clientIp }).eq('id', existingAuthUser.id);
-      } else {
-        // 极端情况：auth user 存在但没有 profile
-        await supabaseAdmin.from('profiles').insert({
-          id: existingAuthUser.id,
-          username: `user_${existingAuthUser.id.slice(0, 8)}`,
-          role: 'user',
-          last_ip: clientIp,
-        });
-      }
-
-      const { error: bindError } = await supabaseAdmin
-        .from('user_access_keys')
-        .update({ used_by: existingAuthUser.id, claimed_at: new Date().toISOString() })
-        .eq('key_value', trimmedKey)
-        .is('used_by', null);
-
-      if (bindError) {
-        return NextResponse.json({ error: '绑定密钥失败' }, { status: 500 });
-      }
-
-      const rulesAccepted = await getRulesAccepted(existingAuthUser.id);
-      const token = signToken(trimmedKey);
-      return NextResponse.json({ token, newUser: false, rulesAccepted, userId: existingAuthUser.id });
+      return NextResponse.json({ error: '此邮箱已注册，请使用已绑定的密钥登录。如需更换密钥，请先登录后在个人主页绑定新密钥。' }, { status: 403 });
     }
 
-    // 4. 新用户 → 创建 Supabase 账号 + 创建 profile + 绑定密钥
+    // 4. 新用户 → 验证密码复杂度 → 创建 Supabase 账号 + 创建 profile + 绑定密钥
+    if (password.length < 6) {
+      return NextResponse.json({ error: '密码长度不能少于6位' }, { status: 400 });
+    }
+
     const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email: trimmedEmail,
       password,

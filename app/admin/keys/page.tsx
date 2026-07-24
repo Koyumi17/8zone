@@ -168,6 +168,27 @@ export default function AdminKeysPage() {
     }
   };
 
+  const handleUnbind = async (keyRecord: KeyRecord) => {
+    if (!keyRecord.used_by) return;
+    const ok = await confirm(`确定解绑 ${keyRecord.username || '用户'} 的密钥 ${keyRecord.key_value} 吗？`, '解绑密钥');
+    if (!ok) return;
+
+    const token = await getToken();
+    const res = await fetch('/api/auth/unbind-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ key: keyRecord.key_value }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      toast(`解绑失败: ${data.error}`, 'error');
+    } else {
+      setKeys((prev) => prev.map((k) => k.id === keyRecord.id ? { ...k, used_by: null, username: null, last_ip: null, claimed_at: null } : k));
+      toast('密钥已解绑', 'success');
+    }
+  };
+
   const handleCopyAll = () => {
     const text = generatedKeys.join('\n');
     navigator.clipboard.writeText(text).then(() => {
@@ -279,7 +300,9 @@ export default function AdminKeysPage() {
                     <td className="py-2 pr-2 text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(k.created_at).toLocaleDateString('zh-CN')}</td>
                     <td className="py-2">
                       <div className="flex gap-1">
-                        {!k.used_by && (
+                        {k.used_by ? (
+                          <button onClick={() => handleUnbind(k)} className="inline-flex items-center justify-center h-8 px-3 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' }}>解绑</button>
+                        ) : (
                           <>
                             <button onClick={() => handleSetBirthday(k)} className="inline-flex items-center justify-center h-8 px-3 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-accent-purple-bg)', color: 'var(--color-accent-purple-text)' }}>生日</button>
                             <button onClick={() => handleToggleActive(k)} className="inline-flex items-center justify-center h-8 px-3 rounded-lg text-[20px] font-medium transition-colors duration-200" style={k.is_active ? { background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' } : { background: 'var(--color-success-bg)', color: 'var(--color-success-text)' }}>
@@ -317,7 +340,9 @@ export default function AdminKeysPage() {
                   <div>创建: {new Date(k.created_at).toLocaleDateString('zh-CN')}</div>
                 </div>
                 <div className="flex gap-1 mt-2">
-                  {!k.used_by && (
+                  {k.used_by ? (
+                    <button onClick={() => handleUnbind(k)} className="inline-flex items-center justify-center h-7 px-2 rounded text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' }}>解绑</button>
+                  ) : (
                     <>
                       <button onClick={() => handleSetBirthday(k)} className="inline-flex items-center justify-center h-7 px-2 rounded text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-accent-purple-bg)', color: 'var(--color-accent-purple-text)' }}>设生日</button>
                       <button onClick={() => handleToggleActive(k)} className="inline-flex items-center justify-center h-7 px-2 rounded text-[20px] font-medium transition-colors duration-200" style={k.is_active ? { background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' } : { background: 'var(--color-success-bg)', color: 'var(--color-success-text)' }}>

@@ -9,14 +9,19 @@ import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 import Cookies from 'js-cookie';
 
-type Profile = { id: string; username: string; role: string; created_at: string; avatar_url: string | null; bio: string | null; security_password_hash: string | null; };
+type Profile = { id: string; username: string; role: string; created_at: string; avatar_url: string | null; bio: string | null; hasSecurityPassword: boolean; };
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null); const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false); const [isAdmin, setIsAdmin] = useState(false);
   const [editingBio, setEditingBio] = useState(false); const [bioInput, setBioInput] = useState(''); const [savingBio, setSavingBio] = useState(false);
   const [showSecuritySection, setShowSecuritySection] = useState(false);
-  const [userKey, setUserKey] = useState<string | null>(null);
+  const [userKeys, setUserKeys] = useState<string[]>([]);
+  const [showKeySection, setShowKeySection] = useState(false);
+  const [newKeyInput, setNewKeyInput] = useState('');
+  const [keyMsg, setKeyMsg] = useState('');
+  const [keyError, setKeyError] = useState('');
+  const [keyLoading, setKeyLoading] = useState(false);
   const [oldPassword, setOldPassword] = useState(''); const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState(''); const [securityError, setSecurityError] = useState('');
   const [showLoginPwSection, setShowLoginPwSection] = useState(false);
@@ -31,7 +36,7 @@ export default function ProfilePage() {
   const supabase = createClient(); const { user, profile: authProfile, refresh } = useAuth();
   const { webmasterUsername, webmasterUuid } = useSiteConfig();
 
-  useEffect(() => { const fp = async () => { if (!user) { router.push('/auth'); return; } if (authProfile?.role === 'admin') setIsAdmin(true); const [profileRes, keyRes] = await Promise.all([supabase.from('profiles').select('id, username, role, created_at, avatar_url, bio, security_password_hash').eq('id', user.id).single(), supabase.from('user_access_keys').select('key_value').eq('used_by', user.id).maybeSingle()]); if (profileRes.error || !profileRes.data) { router.push('/'); return; } setProfile(profileRes.data); setUserKey(keyRes.data?.key_value || null); setBioInput(profileRes.data.bio || 'A user of Class 8'); setLoading(false); }; fp(); }, [user, authProfile, supabase, router]);
+  useEffect(() => { const fp = async () => { if (!user) { router.push('/auth'); return; } if (authProfile?.role === 'admin') setIsAdmin(true); const [profileRes, keyRes] = await Promise.all([supabase.from('profiles').select('id, username, role, created_at, avatar_url, bio').eq('id', user.id).single(), supabase.from('user_access_keys').select('key_value').eq('used_by', user.id)]); if (profileRes.error || !profileRes.data) { router.push('/'); return; } const { data: { session } } = await supabase.auth.getSession(); let hasSecurityPassword = false; if (session?.access_token) { try { const sRes = await fetch('/api/security/status', { headers: { Authorization: `Bearer ${session.access_token}` } }); const sData = await sRes.json(); hasSecurityPassword = sData.hasPassword; } catch {} } setProfile({ ...profileRes.data, hasSecurityPassword }); setUserKeys((keyRes.data || []).map(k => k.key_value)); setBioInput(profileRes.data.bio || 'A user of Class 8'); setLoading(false); }; fp(); }, [user, authProfile, supabase, router]);
 
   const handleAvatarClick = () => fileInputRef.current?.click();
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -59,7 +64,7 @@ export default function ProfilePage() {
     const res = await fetch('/api/security/set', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ newPassword, mode: 'set' }) });
     const result = await res.json();
     if (!res.ok) setSecurityError(result.error || '设置失败');
-    else { setProfile({ ...profile!, security_password_hash: 'set' }); resetSecurityFields(); setShowSecuritySection(false); }
+    else { setProfile({ ...profile!, hasSecurityPassword: true }); resetSecurityFields(); setShowSecuritySection(false); }
   };
 
   const handleUpdateSecurityPassword = async () => {
@@ -70,7 +75,7 @@ export default function ProfilePage() {
     const res = await fetch('/api/security/set', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ oldPassword, newPassword, mode: 'update' }) });
     const result = await res.json();
     if (!res.ok) setSecurityError(result.error || '修改失败');
-    else { setProfile({ ...profile!, security_password_hash: 'set' }); resetSecurityFields(); setShowSecuritySection(false); }
+    else { setProfile({ ...profile!, hasSecurityPassword: true }); resetSecurityFields(); setShowSecuritySection(false); }
   };
 
   const resetSecurityFields = () => { setOldPassword(''); setNewPassword(''); setConfirmPassword(''); setSecurityError(''); };
@@ -118,6 +123,42 @@ export default function ProfilePage() {
     setShowNicknameSection(false);
     setSavingNickname(false);
     refresh();
+  };
+
+  const handleBindKey = async () => {
+    setKeyError(''); setKeyMsg('');
+    const trimmed = newKeyInput.trim();
+    if (!trimmed) { setKeyError('请输入密钥'); return; }
+    setKeyLoading(true);
+    const token = await getToken();
+    if (!token) { setKeyError('登录已过期'); setKeyLoading(false); return; }
+    const res = await fetch('/api/auth/bind-key', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ key: trimmed }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setKeyError(data.error || '绑定失败'); setKeyLoading(false); return; }
+    setUserKeys(prev => [...prev, trimmed]);
+    setNewKeyInput('');
+    setKeyMsg('密钥已绑定');
+    setKeyLoading(false);
+  };
+
+  const handleUnbindKey = async (key: string) => {
+    if (!window.confirm(`确定要解绑密钥 ${key} 吗？`)) return;
+    setKeyError(''); setKeyMsg('');
+    setKeyLoading(true);
+    const token = await getToken();
+    if (!token) { setKeyError('登录已过期'); setKeyLoading(false); return; }
+    const res = await fetch('/api/auth/unbind-key', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ key }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setKeyError(data.error || '解绑失败'); setKeyLoading(false); return; }
+    setUserKeys(prev => prev.filter(k => k !== key));
+    setKeyMsg('密钥已解绑');
+    setKeyLoading(false);
   };
 
   const getRoleStyle = (role: string, username: string) => { const isWebmaster = username === webmasterUsername || profile?.id === webmasterUuid; if (isWebmaster) return { color: 'var(--color-webmaster)', label: '站长' }; if (role === 'admin') return { color: 'var(--color-admin)', label: '管理员' }; return { color: 'var(--color-body)', label: '用户' }; };
@@ -186,7 +227,33 @@ export default function ProfilePage() {
 
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>我的密钥</div>
-          <div className="text-xl font-medium font-mono" style={{ color: 'var(--color-accent)' }}>{userKey || '未绑定'}</div>
+          {userKeys.length === 0 ? (
+            <div className="text-xl font-medium" style={{ color: 'var(--color-muted)' }}>未绑定</div>
+          ) : (
+            <div className="space-y-1 mb-2">
+              {userKeys.map(k => (
+                <div key={k} className="flex items-center justify-between">
+                  <span className="text-xl font-medium font-mono" style={{ color: 'var(--color-accent)' }}>{k}</span>
+                  {userKeys.length > 1 && (
+                    <button onClick={() => handleUnbindKey(k)} disabled={keyLoading} className="text-sm px-2 py-0.5 rounded transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-error)' }}>解绑</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {showKeySection ? (
+            <div className="space-y-2 mt-2">
+              <input type="text" value={newKeyInput} onChange={(e) => setNewKeyInput(e.target.value)} className={inputClass} style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="输入新密钥" />
+              {keyError && <p className="text-red-500 text-sm">{keyError}</p>}
+              {keyMsg && <p className="text-sm" style={{ color: 'var(--color-accent)' }}>{keyMsg}</p>}
+              <div className="flex gap-2">
+                <button onClick={handleBindKey} disabled={keyLoading || !newKeyInput.trim()} className="px-4 py-1 text-sm font-medium text-white rounded-lg disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{keyLoading ? '处理中...' : '绑定'}</button>
+                <button onClick={() => { setShowKeySection(false); setNewKeyInput(''); setKeyError(''); setKeyMsg(''); }} className="px-4 py-1 text-sm rounded-lg" style={{ background: 'var(--color-hairline)', color: 'var(--color-body)' }}>取消</button>
+              </div>
+            </div>
+          ) : (
+            <div onClick={() => setShowKeySection(true)} className="text-sm cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>+ 绑定新密钥</div>
+          )}
         </div>
 
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
@@ -196,7 +263,7 @@ export default function ProfilePage() {
 
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}>
           <div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>二级安全密码</div>
-          {profile.security_password_hash ? (
+          {profile.hasSecurityPassword ? (
             showSecuritySection ? (
               <div className="space-y-2">
                 <input type="password" placeholder="旧密码" value={oldPassword} onChange={(e) => setOldPassword(e.target.value)} className={inputClass} style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} />
@@ -257,13 +324,14 @@ export default function ProfilePage() {
             onClick={async () => {
               if (!window.confirm('确定要注销账户吗？所有数据将被永久删除，无法恢复。')) return;
 
-              // 二级密码验证（内联实现，密码同时传给删除 API）
+              // 二级密码验证（通过 API 检查，不暴露哈希）
               let securityPassword: string | undefined;
-              const { data: profileCheck } = await supabase.from('profiles').select('security_password_hash').eq('id', user!.id).single();
-              if (profileCheck?.security_password_hash) {
+              const { data: { session } } = await supabase.auth.getSession();
+              const sRes = await fetch('/api/security/status', { headers: { Authorization: `Bearer ${session?.access_token}` } });
+              const sData = await sRes.json();
+              if (sData.hasPassword) {
                 const input = window.prompt('此项操作需要验证二级安全密码，请输入：');
                 if (input === null) return;
-                const { data: { session } } = await supabase.auth.getSession();
                 const vToken = session?.access_token;
                 if (!vToken) { alert('登录已过期'); return; }
                 const vRes = await fetch('/api/security/verify', {
@@ -277,7 +345,6 @@ export default function ProfilePage() {
                 if (!window.confirm('确定要执行此操作吗？')) return;
               }
 
-              const { data: { session } } = await supabase.auth.getSession();
               const token = session?.access_token;
               if (token) {
                 await fetch('/api/auth/delete-account', {
