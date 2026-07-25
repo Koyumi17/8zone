@@ -1,10 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { NextRequest, NextResponse } from 'next/server';
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = getSupabaseAdmin();
 
 function generateStrongPassword(length = 20): string {
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -46,26 +43,34 @@ export async function POST(req: NextRequest) {
     const { count } = body;
     const generateCount = Math.max(1, Math.min(50, Number(count) || 1));
 
-    // 获取当前最大编号
-    const { data: existingKeys } = await supabaseAdmin
+    // 获取所有现有密钥，找空缺编号自动补位
+    const { data: allKeys } = await supabaseAdmin
       .from('user_access_keys')
       .select('key_value')
-      .order('key_value', { ascending: false })
-      .limit(1);
-    let maxNum = 0;
-    if (existingKeys && existingKeys.length > 0) {
-      const num = parseInt(existingKeys[0].key_value.split('-')[0], 10);
-      if (!isNaN(num)) maxNum = num;
+      .order('key_value', { ascending: true });
+
+    const existingNums = (allKeys || [])
+      .map(k => parseInt(k.key_value.split('-')[0], 10))
+      .filter(n => !isNaN(n))
+      .sort((a, b) => a - b);
+
+    // 计算需要生成的编号列表：先填空缺，再往后延续
+    const numsToGenerate: number[] = [];
+    let next = 1;
+    while (numsToGenerate.length < generateCount) {
+      if (!existingNums.includes(next)) {
+        numsToGenerate.push(next);
+      }
+      next++;
     }
-    const startNum = maxNum + 1;
 
     const newKeys: string[] = [];
     const rows: { key_value: string; is_active: boolean }[] = [];
 
-    for (let i = 0; i < generateCount; i++) {
-      const num = String(startNum + i).padStart(3, '0');
+    for (const num of numsToGenerate) {
+      const numStr = String(num).padStart(3, '0');
       const password = generateStrongPassword(20);
-      const keyValue = `${num}-${password}`;
+      const keyValue = `${numStr}-${password}`;
       newKeys.push(keyValue);
       rows.push({ key_value: keyValue, is_active: true });
     }
