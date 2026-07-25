@@ -54,6 +54,9 @@ export async function POST(req: NextRequest) {
       .filter(n => !isNaN(n))
       .sort((a, b) => a - b);
 
+    console.log('[generate-keys] existingNums:', JSON.stringify(existingNums));
+    console.log('[generate-keys] existingNums count:', existingNums.length);
+
     // 计算需要生成的编号列表：先填空缺，再往后延续
     const numsToGenerate: number[] = [];
     let next = 1;
@@ -75,11 +78,15 @@ export async function POST(req: NextRequest) {
       rows.push({ key_value: keyValue, is_active: true });
     }
 
+    console.log('[generate-keys] numsToGenerate:', JSON.stringify(numsToGenerate));
+    console.log('[generate-keys] newKeys:', JSON.stringify(newKeys));
+
     const { error } = await supabaseAdmin
       .from('user_access_keys')
       .insert(rows);
 
     if (error) {
+      console.error('[generate-keys] insert error:', error.message);
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
