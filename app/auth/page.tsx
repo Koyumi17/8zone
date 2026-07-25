@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import Cookies from 'js-cookie';
 
-const NEW_GUIDE_URL = 'http://eight-write.wikidot.com/new-guide';
+const NEW_GUIDE_URL = 'https://eight-write.wikidot.com/new-guide';
 
 type AuthState = 'login' | 'consent';
 type ConsentData = { token: string; userId: string; email: string; password: string };

@@ -1,10 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { NextRequest, NextResponse } from 'next/server';
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = getSupabaseAdmin();
 
 // GET — 获取所有成员及其密钥前缀
 export async function GET(req: NextRequest) {
@@ -16,6 +13,17 @@ export async function GET(req: NextRequest) {
     const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(authHeader.slice(7));
     if (authError || !user) {
       return NextResponse.json({ error: '认证失败' }, { status: 401 });
+    }
+
+    // 仅管理员可查看成员列表
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile || profile.role !== 'admin') {
+      return NextResponse.json({ error: '无权访问' }, { status: 403 });
     }
 
     // 获取所有 profiles

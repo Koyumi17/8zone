@@ -1,13 +1,10 @@
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin, getSecuritySalt } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = getSupabaseAdmin();
 
 async function hashPasswordServer(password: string): Promise<string> {
-  const salt = process.env.SECURITY_SALT!;
+  const salt = getSecuritySalt();
   const encoder = new TextEncoder();
   const keyMaterial = await crypto.subtle.importKey(
     'raw', encoder.encode(password),

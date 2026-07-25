@@ -6,7 +6,7 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
-// 速率限制：同一 IP 每分钟最多 30 次搜索
+// 速率限制：同一 IP 每分钟最多 30 次搜索（per-instance，内存存储，重启清零）
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 30;
@@ -51,6 +51,7 @@ export async function POST(request: Request) {
         .from('downloads')
         .select('id, file_name, file_url, created_at')
         .ilike('file_name', `%${searchTerm}%`)
+        .or('privacy_type.eq.public,privacy_type.is.null')
         .limit(20),
       supabase
         .from('profiles')

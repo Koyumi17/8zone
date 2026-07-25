@@ -1,17 +1,6 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-let _supabaseAdmin: ReturnType<typeof createClient> | null = null;
-function getSupabaseAdmin() {
-  if (!_supabaseAdmin) {
-    _supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
-  }
-  return _supabaseAdmin;
-}
+import { getSupabaseAdmin, getServerSecret } from '@/lib/supabase-admin'
 
 // 缓存 IP 黑名单，5 分钟刷新一次
 let cachedIps: Set<string> = new Set();
@@ -23,6 +12,21 @@ async function getBlockedIps(): Promise<Set<string>> {
   cachedIps = new Set((data || []).map((r: { ip: string }) => r.ip));
   lastFetch = Date.now();
   return cachedIps;
+}
+
+// 缓存已撤销的密钥，5 分钟刷新一次（方案 C：过期 + 撤销缓存）
+let revokedKeys: Set<string> = new Set();
+let revokedKeysLastFetch = 0;
+
+async function getRevokedKeys(): Promise<Set<string>> {
+  if (Date.now() - revokedKeysLastFetch < 300_000) return revokedKeys;
+  const { data } = await getSupabaseAdmin()
+    .from('user_access_keys')
+    .select('key_value')
+    .or('is_active.eq.false,used_by.not.is.null');
+  revokedKeys = new Set((data || []).map((r: { key_value: string }) => r.key_value));
+  revokedKeysLastFetch = Date.now();
+  return revokedKeys;
 }
 
 function getClientIp(request: NextRequest): string {
@@ -65,32 +69,57 @@ function fromBase64URL(str: string): string {
 }
 
 /**
- * 验证 HMAC 签名的 token — 防止客户端伪造 cookie 绕过门控
+ * 验证 HMAC 签名的 token — 格式：base64url(JSON).hexSignature
+ * JSON: { k: keyValue, exp: unixTimestamp }
+ * 返回 { valid, keyValue } — valid 为 false 时 keyValue 为 undefined
  */
-async function verifyToken(token: string): Promise<boolean> {
+async function verifyToken(token: string): Promise<{ valid: boolean; keyValue?: string }> {
   try {
     const parts = token.split('.');
-    if (parts.length !== 2) return false;
-    const [keyValue, signature] = parts;
-    if (!keyValue || !signature) return false;
+    if (parts.length !== 2) return { valid: false };
+    const [payload, signature] = parts;
+    if (!payload || !signature) return { valid: false };
 
-    const secret = process.env.SERVER_SECRET;
-    if (!secret) return false;
-    const encoder = new TextEncoder();
-    const data = encoder.encode(keyValue + ':' + secret);
-    const hash = await crypto.subtle.digest('SHA-256', data);
-    const expected = Array.from(new Uint8Array(hash))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
+    const secret = getServerSecret();
+    if (!secret) return { valid: false };
 
-    if (signature.length !== expected.length) return false;
-    let diff = 0;
-    for (let i = 0; i < signature.length; i++) {
-      diff |= signature.charCodeAt(i) ^ expected.charCodeAt(i);
+    // 将 hex 签名转为 Uint8Array
+    if (signature.length % 2 !== 0) return { valid: false };
+    const sigBytes = new Uint8Array(signature.length / 2);
+    for (let i = 0; i < signature.length; i += 2) {
+      sigBytes[i / 2] = parseInt(signature.substring(i, i + 2), 16);
     }
-    return diff === 0;
+
+    // HMAC-SHA256 验证
+    const encoder = new TextEncoder();
+    const cryptoKey = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      cryptoKey,
+      sigBytes,
+      encoder.encode(payload)
+    );
+
+    if (!valid) return { valid: false };
+
+    // 解码 payload 并检查过期
+    const jsonStr = fromBase64URL(payload);
+    const { k: keyValue, exp } = JSON.parse(jsonStr);
+
+    if (typeof keyValue !== 'string' || typeof exp !== 'number') return { valid: false };
+
+    if (Date.now() / 1000 > exp) return { valid: false };
+
+    return { valid: true, keyValue };
   } catch {
-    return false;
+    return { valid: false };
   }
 }
 
@@ -144,8 +173,10 @@ async function checkSupabaseSession(request: NextRequest): Promise<boolean> {
 }
 
 export async function middleware(request: NextRequest) {
-  // 本地开发模式：跳过认证，方便改 UI 的人不用配数据库
-  if (process.env.DEV_MODE === 'true') return NextResponse.next();
+  // 本地开发模式：仅在 NODE_ENV=development 时跳过认证
+  if (process.env.DEV_MODE === 'true' && process.env.NODE_ENV === 'development') {
+    return NextResponse.next();
+  }
 
   // IP 黑名单检查
   const blockedIps = await getBlockedIps();
@@ -158,11 +189,18 @@ export async function middleware(request: NextRequest) {
   const isAuthPage = pathname.startsWith('/auth');
   const isApiRoute = pathname.startsWith('/api');
 
-  // ① 优先检查 site_access cookie（纯本地 HMAC，零网络依赖）
+  // ① 优先检查 site_access cookie（HMAC 验证 + 过期检查）
   let hasAccess = false;
+  let tokenKeyValue: string | undefined;
   const rawCookie = request.cookies.get('site_access')?.value;
   if (rawCookie) {
-    hasAccess = await verifyToken(rawCookie);
+    const result = await verifyToken(rawCookie);
+    if (result.valid && result.keyValue) {
+      tokenKeyValue = result.keyValue;
+      // 检查密钥是否已被撤销（is_active=false 或已被使用）
+      const revoked = await getRevokedKeys();
+      hasAccess = !revoked.has(tokenKeyValue);
+    }
   }
 
   // ② site_access 未通过 → 回退到 Supabase 登录态

@@ -1,10 +1,7 @@
+import { getSupabaseAdmin, getSecuritySalt } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = getSupabaseAdmin();
 
 // 速率限制：同一用户每分钟最多 5 次密码设置
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
@@ -12,7 +9,7 @@ const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 5;
 
 async function hashPasswordServer(password: string): Promise<string> {
-  const salt = process.env.SECURITY_SALT!;
+  const salt = getSecuritySalt();
   // 使用 Web Crypto API 做 PBKDF2
   const encoder = new TextEncoder();
   const keyMaterial = await crypto.subtle.importKey(

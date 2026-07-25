@@ -1,21 +1,20 @@
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin, getServerSecret } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
-import { createHash } from 'crypto';
+import { createHmac } from 'crypto';
 
 export const runtime = 'nodejs';
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabaseAdmin = getSupabaseAdmin();
 
 function signToken(keyValue: string): string {
-  const secret = process.env.SERVER_SECRET!;
-  const signature = createHash('sha256').update(keyValue + ':' + secret).digest('hex');
-  return `${keyValue}.${signature}`;
+  const secret = getServerSecret();
+  const exp = Math.floor(Date.now() / 1000) + 72 * 3600; // 72 小时过期
+  const payload = Buffer.from(JSON.stringify({ k: keyValue, exp })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('hex');
+  return `${payload}.${signature}`;
 }
 
-// 速率限制：同一 IP 每分钟最多 20 次密钥验证
+// 速率限制：同一 IP 每分钟最多 20 次密钥验证（per-instance，内存存储，重启清零）
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 20;
@@ -45,7 +44,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '密钥不能为空' }, { status: 400 });
     }
 
-    // 服务端验证密钥
+    // 服务端验证密钥：必须启用且未被使用
     const { data, error } = await supabaseAdmin
       .from('user_access_keys')
       .select('key_value')
