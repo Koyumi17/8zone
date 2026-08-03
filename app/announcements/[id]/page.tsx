@@ -23,6 +23,7 @@ export default function AnnouncementDetailPage() {
   const [newComment, setNewComment] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [isTouch] = useState(() => typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
   const submittingRef = useRef(false);
   const supabase = createClient();
   const { user, profile } = useAuth();
@@ -133,7 +134,7 @@ export default function AnnouncementDetailPage() {
         <h2 className="font-[family-name:var(--font-heading)] text-[18px] sm:text-[20px] font-medium mb-4 sm:mb-6" style={{ color: 'var(--color-ink)' }}>评论 ({comments.length})</h2>
         {user ? (
           <form onSubmit={handleComment} className="mb-6 sm:mb-8">
-            <textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.altKey) { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; const v = newComment; const nv = v.slice(0, s) + '\n' + v.slice(t.selectionEnd); setNewComment(nv); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (e.key === 'Enter') { e.preventDefault(); handleComment(); } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder="写下你的评论...（Enter 发送 · Alt+Enter 换行）" rows={3} maxLength={2000} required />
+            <textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.altKey || isTouch)) { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; const v = newComment; const nv = v.slice(0, s) + '\n' + v.slice(t.selectionEnd); setNewComment(nv); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (e.key === 'Enter') { e.preventDefault(); handleComment(); } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder={isTouch ? "写下你的评论..." : "写下你的评论...（Enter 发送 · Alt+Enter 换行）"} rows={3} maxLength={2000} required />
             <div className="flex justify-between items-center mb-2">
               <span className="text-[14px] sm:text-[20px]" style={{ color: newComment.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{newComment.length}/2000</span>
               <button type="submit" disabled={submitting || newComment.length > 2000} className="inline-flex items-center justify-center h-8 sm:h-10 px-4 sm:px-5 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{submitting ? '发表中...' : '发表评论'}</button>
