@@ -93,24 +93,37 @@ export default function AuthPage() {
     setError('');
 
     try {
-      // 调用 accept-rules API
+      // 先建立 Supabase 登录态以获取 access token
+      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+        email: consentData.email,
+        password: consentData.password,
+      });
+
+      if (signInError || !signInData?.session?.access_token) {
+        setError(signInError?.message || '登录失败，请返回重试');
+        setLoading(false);
+        return;
+      }
+
+      // 带着 Supabase access token 调用 accept-rules API
       const res = await fetch('/api/auth/accept-rules', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: consentData.userId,
-          token: consentData.token,
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${signInData.session.access_token}`,
+        },
       });
-      const data = await res.json();
 
-      if (!res.ok || !data.success) {
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
         setError(data.error || '操作失败');
         setLoading(false);
         return;
       }
 
-      await finishLogin(consentData.token, consentData.email, consentData.password);
+      // 设置 site_access cookie 并跳转
+      Cookies.set('site_access', consentData.token, { expires: 30, path: '/', sameSite: 'lax', secure: true });
+      window.location.href = '/';
     } catch {
       setError('网络错误，请稍后重试');
       setLoading(false);
