@@ -23,7 +23,7 @@ async function getRevokedKeys(): Promise<Set<string>> {
   const { data } = await getSupabaseAdmin()
     .from('user_access_keys')
     .select('key_value')
-    .or('is_active.eq.false,used_by.not.is.null');
+    .eq('is_active', false);
   revokedKeys = new Set((data || []).map((r: { key_value: string }) => r.key_value));
   revokedKeysLastFetch = Date.now();
   return revokedKeys;
