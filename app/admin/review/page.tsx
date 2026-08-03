@@ -151,7 +151,9 @@ export default function ReviewPage() {
               )}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4 flex-wrap">
-                <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>作者: {post.author_username}</span>
+                <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
+                  作者: {post.author_id === user?.id ? post.author_username : '***'}
+                </span>
                 {post.reviewer_id && <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>指定审核: {post.reviewer_username}</span>}
                 <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(post.created_at).toLocaleString('zh-CN')}</span>
               </div>

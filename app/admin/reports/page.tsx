@@ -12,6 +12,7 @@ type Report = {
   id: number; target_type: string; target_id: string; reporter_id: string;
   reason: string; status: string; created_at: string; resolution_note?: string;
   reporter_username?: string; target_username?: string; target_link?: string;
+  target_owner_id?: string; // 被举报内容的作者ID（用于判断是否本人）
 };
 
 export default function AdminReportsPage() {
@@ -64,10 +65,11 @@ export default function AdminReportsPage() {
       setReports(reps.map(r => {
         let targetUsername = '';
         let targetLink = '';
-        if (r.target_type === 'user') { targetUsername = um.get(r.target_id) || '未知'; targetLink = `/profile/${r.target_id}`; }
-        else if (r.target_type === 'post') { const aid = postAuthorMap.get(r.target_id); targetUsername = aid ? (um.get(aid) || '未知') + ' 的帖子' : '帖子'; targetLink = `/forum/${r.target_id}`; }
-        else if (r.target_type === 'comment') { const aid = commentAuthorMap.get(r.target_id); targetUsername = aid ? (um.get(aid) || '未知') + ' 的评论' : '评论'; targetLink = `/forum/${r.target_id.split('-')[0] || ''}`; }
-        return { ...r, reporter_username: um.get(r.reporter_id) || '未知', target_username: targetUsername, target_link: targetLink };
+        let targetOwnerId = '';
+        if (r.target_type === 'user') { targetUsername = um.get(r.target_id) || '未知'; targetLink = `/profile/${r.target_id}`; targetOwnerId = r.target_id; }
+        else if (r.target_type === 'post') { const aid = postAuthorMap.get(r.target_id) || ''; targetUsername = aid ? (um.get(aid) || '未知') + ' 的帖子' : '帖子'; targetLink = `/forum/${r.target_id}`; targetOwnerId = aid; }
+        else if (r.target_type === 'comment') { const aid = commentAuthorMap.get(r.target_id) || ''; targetUsername = aid ? (um.get(aid) || '未知') + ' 的评论' : '评论'; targetLink = `/forum/${r.target_id.split('-')[0] || ''}`; targetOwnerId = aid; }
+        return { ...r, reporter_username: um.get(r.reporter_id) || '未知', target_username: targetUsername, target_link: targetLink, target_owner_id: targetOwnerId };
       }));
     } else setReports([]);
     setLoading(false);
@@ -140,9 +142,11 @@ export default function AdminReportsPage() {
                 <div className="flex items-center gap-2 text-[20px] flex-wrap">
                   <span className="px-2 py-0.5 font-medium" style={{ background: 'var(--color-surface)', color: 'var(--color-body)' }}>{TARGET_LABELS[r.target_type] || r.target_type}</span>
                   {r.target_link ? (
-                    <a href={r.target_link} target="_blank" rel="noopener noreferrer" className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>{r.target_username}</a>
+                    <a href={r.target_link} target="_blank" rel="noopener noreferrer" className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>
+                      {r.target_owner_id === user?.id ? r.target_username : '***'}
+                    </a>
                   ) : (
-                    <span style={{ color: 'var(--color-muted)' }}>{r.target_username}</span>
+                    <span style={{ color: 'var(--color-muted)' }}>{r.target_owner_id === user?.id ? r.target_username : '***'}</span>
                   )}
                   <span style={{ color: r.status === 'pending' ? 'var(--color-warning)' : r.status === 'resolved' ? 'var(--color-accent)' : 'var(--color-muted)' }}>
                     {r.status === 'pending' ? '待处理' : r.status === 'resolved' ? '已处理' : '已驳回'}
@@ -157,7 +161,9 @@ export default function AdminReportsPage() {
                 </p>
               )}
               <div className="flex items-center justify-between">
-                <a href={`/profile/${r.reporter_id}`} target="_blank" rel="noopener noreferrer" className="text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报人: {r.reporter_username}</a>
+                <a href={`/profile/${r.reporter_id}`} target="_blank" rel="noopener noreferrer" className="text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>
+                  举报人: {r.reporter_id === user?.id ? r.reporter_username : '***'}
+                </a>
                 {r.status === 'pending' && (
                   <div className="flex gap-2">
                     <button onClick={() => handleResolve(r)} className="px-3 py-1 text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>已处理</button>
