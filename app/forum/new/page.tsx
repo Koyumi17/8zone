@@ -104,7 +104,7 @@ export default function NewPostPage() {
         title: '有新帖子需要审核', content: `《${trimmedTitle}》等待你的审核`, link: `/admin/review`,
       }, token);
     }
-    router.push('/forum');
+    router.replace('/forum');
   };
 
   const requestTag = async () => {

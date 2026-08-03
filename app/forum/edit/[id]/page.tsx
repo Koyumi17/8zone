@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
@@ -32,6 +32,7 @@ export default function EditPostPage() {
   const [tagRequestName, setTagRequestName] = useState(''); const [tagRequestMsg, setTagRequestMsg] = useState('');
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+  const savingRef = useRef(false);
   const postId = params.id as string;
 
   useEffect(() => {
@@ -65,7 +66,9 @@ export default function EditPostPage() {
   }, [postId, supabase, router, user, profile, webmasterUsername]);
 
   const handleSave = async () => {
-    if (!title.trim() || !content.trim()) { alert('标题和内容不能为空'); return; }
+    if (savingRef.current) return;
+    savingRef.current = true;
+    if (!title.trim() || !content.trim()) { alert('标题和内容不能为空'); savingRef.current = false; return; }
     setSaving(true);
     const finalKey = privacyType === 'key_protected' ? accessKey.trim() : null;
     const finalVisible = privacyType === 'restricted' ? visibleTo : null;
@@ -75,14 +78,14 @@ export default function EditPostPage() {
       reviewer_id: reviewerId || null, status: 'pending',
       board_id: selectedBoardId,
     }).eq('id', postId);
-    if (error) { setSaveMessage('保存失败：' + error.message); setSaving(false); return; }
+    if (error) { setSaveMessage('保存失败：' + error.message); setSaving(false); savingRef.current = false; return; }
 
     await supabase.from('post_tags').delete().eq('post_id', postId);
     if (selectedTags.length > 0) {
       await supabase.from('post_tags').insert(selectedTags.map(tagId => ({ post_id: postId, tag_id: tagId })));
     }
     setSaveMessage('保存成功，已重新提交审核');
-    setTimeout(() => router.push('/profile/works'), 800);
+    setTimeout(() => router.replace('/profile/works'), 800);
   };
 
   const toggleTag = (tagId: number) => {
