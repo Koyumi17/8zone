@@ -65,27 +65,29 @@ export default function RolesPage() {
   if (loading) return <p className="text-center py-24 text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>;
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
-      <h1 className="font-[family-name:var(--font-heading)] text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>成员信息</h1>
+      <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>成员信息</h1>
 
       <div className="space-y-2">
         {users.map(u => (
-          <div key={u.id} className="flex items-center justify-between p-4" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-            <div>
-              <Link href={`/profile/${u.id}`} className="font-[family-name:var(--font-heading)] text-[20px] font-medium transition-colors duration-200 hover:opacity-70" style={{ color: u.username === webmasterUsername ? 'var(--color-webmaster)' : 'var(--color-ink)' }}>
-                {u.key_prefix && <span style={{ color: 'var(--color-muted)' }}>{u.key_prefix} </span>}
-                {u.username}
-                {u.username === webmasterUsername && <span className="ml-2 text-[20px]" style={{ color: 'var(--color-muted)' }}>站长</span>}
-              </Link>
-              <span className="text-[20px] ml-3" style={{ color: 'var(--color-muted)' }}>{new Date(u.created_at).toLocaleDateString('zh-CN')}</span>
+          <div key={u.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+            <div className="mb-2 sm:mb-0 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <Link href={`/profile/${u.id}`} className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70" style={{ color: u.username === webmasterUsername ? 'var(--color-webmaster)' : 'var(--color-ink)' }}>
+                  {u.key_prefix && <span style={{ color: 'var(--color-muted)' }}>{u.key_prefix} </span>}
+                  {u.username}
+                  {u.username === webmasterUsername && <span className="ml-2 text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>站长</span>}
+                </Link>
+                <span className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(u.created_at).toLocaleDateString('zh-CN')}</span>
+              </div>
             </div>
             {isWebmaster && u.username !== webmasterUsername && u.id !== user!.id ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-shrink-0 mt-2 sm:mt-0">
                 <select
                   value={u.role}
                   onChange={(e) => changeRole(u.id, e.target.value)}
-                  className="px-3 py-1.5 text-[20px] cursor-pointer"
+                  className="px-2 sm:px-3 py-1.5 text-[16px] sm:text-[20px] cursor-pointer"
                   style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: ROLE_COLORS[u.role] || 'var(--color-body)' }}
                 >
                   {ROLES.map(r => <option key={r} value={r} style={{ color: ROLE_COLORS[r] }}>{ROLE_LABELS[r]}</option>)}
@@ -98,14 +100,14 @@ export default function RolesPage() {
                     setUsers(prev => prev.filter(x => x.id !== u.id));
                     toast('用户已删除', 'success');
                   }}
-                  className="text-[20px] font-medium transition-colors duration-200 hover:opacity-70"
+                  className="text-[16px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70"
                   style={{ color: 'var(--color-error)' }}
                 >
                   删除
                 </button>
               </div>
             ) : (
-              <span className="text-[20px] font-medium" style={{ color: ROLE_COLORS[u.role] || 'var(--color-body)' }}>{ROLE_LABELS[u.role]}</span>
+              <span className="text-[16px] sm:text-[20px] font-medium flex-shrink-0 mt-2 sm:mt-0" style={{ color: ROLE_COLORS[u.role] || 'var(--color-body)' }}>{ROLE_LABELS[u.role]}</span>
             )}
           </div>
         ))}

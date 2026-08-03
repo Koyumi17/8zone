@@ -115,7 +115,7 @@ function DownloadsContent() {
   const inputClass = "w-full px-4 py-3 text-[20px] transition-all duration-200";
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
       <Link href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</Link>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-12">
         <div className="min-w-0 flex-1">
@@ -142,7 +142,7 @@ function DownloadsContent() {
           <p className="text-[20px] mb-3" style={{ color: 'var(--color-muted)' }}>上传后需管理员审核通过才会公开显示</p>
           <form onSubmit={handleUpload} className="space-y-4">
             <div
-              className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 cursor-pointer ${dragOver ? 'opacity-80' : ''}`}
+              className={`relative border-2 border-dashed rounded-xl p-4 sm:p-8 text-center transition-all duration-200 cursor-pointer ${dragOver ? 'opacity-80' : ''}`}
               style={{ borderColor: dragOver ? 'var(--color-accent)' : 'var(--color-hairline)', background: dragOver ? 'var(--color-surface)' : 'var(--color-canvas)' }}
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}

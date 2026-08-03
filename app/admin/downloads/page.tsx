@@ -111,9 +111,9 @@ export default function AdminDownloadsPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-24">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
-      <h1 className="font-[family-name:var(--font-heading)] text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>下载管理</h1>
+      <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>下载管理</h1>
 
       {/* 上传区 */}
       <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
@@ -122,7 +122,7 @@ export default function AdminDownloadsPage() {
           <input type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="text-[20px] mb-3 block" style={{ color: 'var(--color-body)' }} />
           {!file && (
           <div
-            className={`border-2 border-dashed rounded-xl p-6 text-center transition-all duration-200 ${dragOver ? 'opacity-80' : ''}`}
+            className={`border-2 border-dashed rounded-xl p-4 sm:p-6 text-center transition-all duration-200 ${dragOver ? 'opacity-80' : ''}`}
             style={{ borderColor: dragOver ? 'var(--color-accent)' : 'var(--color-hairline)', background: dragOver ? 'var(--color-surface)' : 'var(--color-canvas)' }}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
@@ -132,10 +132,10 @@ export default function AdminDownloadsPage() {
           </div>
           )}
           {file && (
-          <div className="flex items-center gap-3 p-3 rounded-lg" style={{ background: 'var(--color-surface)' }}>
-            <span className="text-[20px] font-medium truncate flex-1" style={{ color: 'var(--color-ink)' }}>{file.name}</span>
-            <span className="text-[20px] flex-shrink-0" style={{ color: 'var(--color-muted)' }}>{file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : '大小未知'}</span>
-            <button type="button" onClick={() => { fileRef.current = null; setFile(null); }} className="text-[20px] font-medium transition-colors duration-200 hover:opacity-70 flex-shrink-0" style={{ color: 'var(--color-error)' }}>移除</button>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 p-3 rounded-lg" style={{ background: 'var(--color-surface)' }}>
+            <span className="text-[16px] sm:text-[20px] font-medium truncate" style={{ color: 'var(--color-ink)' }}>{file.name}</span>
+            <span className="text-[16px] sm:text-[20px] flex-shrink-0" style={{ color: 'var(--color-muted)' }}>{file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : '大小未知'}</span>
+            <button type="button" onClick={() => { fileRef.current = null; setFile(null); }} className="text-[16px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 self-start sm:self-auto" style={{ color: 'var(--color-error)' }}>移除</button>
           </div>
           )}
           {error && <p className="text-[20px] text-red-500">{error}</p>}

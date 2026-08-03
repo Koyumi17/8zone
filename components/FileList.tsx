@@ -197,7 +197,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
         const badge = file.status && file.status !== 'approved' ? statusBadge(file.status) : null;
         const privLabel = privacyLabel(file.privacy_type);
         return (
-        <div key={file.id} className="flex items-center justify-between p-4 rounded-xl card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+        <div key={file.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4 rounded-xl card-lift" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
           <div className="flex items-center gap-3 min-w-0">
             <span className="flex-shrink-0 text-[24px]">{fileIcon(file.file_name)}</span>
             <div className="min-w-0">
@@ -210,7 +210,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
                   <span className="inline-block px-2 py-0.5 rounded text-[16px] font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>{privLabel}</span>
                 )}
               </div>
-              <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>
                 {new Date(file.created_at).toLocaleDateString('zh-CN')}
                 {showUploader && file.uploader_name && file.uploaded_by && <span> · <button onClick={(e) => { e.stopPropagation(); router.push(`/profile/${file.uploaded_by}`); }} className="transition-colors duration-200 hover:opacity-70">{file.uploader_name}</button></span>}
                 {file.tags && file.tags.length > 0 && (
@@ -225,7 +225,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0 ml-4">
+          <div className="flex items-center gap-2 flex-shrink-0 mt-2 sm:mt-0 sm:ml-4">
             {onApprove && onReject ? (
               <>
                 <button onClick={() => setPreviewFile(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}>预览</button>

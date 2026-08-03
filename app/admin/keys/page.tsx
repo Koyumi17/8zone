@@ -210,14 +210,14 @@ export default function AdminKeysPage() {
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>
         返回
       </button>
-      <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>
+      <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] md:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>
         密钥管理
       </h1>
 
       {/* 生成密钥 */}
       <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
         <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] mb-4" style={{ color: 'var(--color-ink)' }}>生成新密钥</h2>
-        <div className="flex items-center gap-4 mb-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4">
           <label className="font-[family-name:var(--font-body)] text-[20px] font-medium" style={{ color: 'var(--color-body)' }}>数量:</label>
           <input
             type="number"
@@ -273,7 +273,7 @@ export default function AdminKeysPage() {
         ) : (
           <>
           {/* 桌面端：表格 */}
-          <div className="hidden sm:block overflow-x-auto">
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-hairline)' }}>
@@ -325,7 +325,7 @@ export default function AdminKeysPage() {
           </div>
 
           {/* 移动端：卡片 */}
-          <div className="sm:hidden space-y-2">
+          <div className="md:hidden space-y-2">
             {keys.map((k) => (
               <div key={k.id} className="rounded-lg p-3" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
                 <div className="flex items-center justify-between mb-2">
@@ -344,18 +344,18 @@ export default function AdminKeysPage() {
                   {k.birthday && <div>生日: <span style={{ color: 'var(--color-body)' }}>{k.birthday}</span></div>}
                   <div>创建: {new Date(k.created_at).toLocaleDateString('zh-CN')}</div>
                 </div>
-                <div className="flex gap-1 mt-2">
+                <div className="flex flex-wrap gap-1 mt-2">
                   {k.used_by ? (
-                    <button onClick={() => handleUnbind(k)} className="inline-flex items-center justify-center h-7 px-2 rounded text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' }}>解绑</button>
+                    <button onClick={() => handleUnbind(k)} className="inline-flex items-center justify-center h-8 px-2.5 rounded text-[16px] sm:text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' }}>解绑</button>
                   ) : (
                     <>
-                      <button onClick={() => handleSetBirthday(k)} className="inline-flex items-center justify-center h-7 px-2 rounded text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-accent-purple-bg)', color: 'var(--color-accent-purple-text)' }}>设生日</button>
-                      <button onClick={() => handleToggleActive(k)} className="inline-flex items-center justify-center h-7 px-2 rounded text-[20px] font-medium transition-colors duration-200" style={k.is_active ? { background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' } : { background: 'var(--color-success-bg)', color: 'var(--color-success-text)' }}>
+                      <button onClick={() => handleSetBirthday(k)} className="inline-flex items-center justify-center h-8 px-2.5 rounded text-[16px] sm:text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-accent-purple-bg)', color: 'var(--color-accent-purple-text)' }}>设生日</button>
+                      <button onClick={() => handleToggleActive(k)} className="inline-flex items-center justify-center h-8 px-2.5 rounded text-[16px] sm:text-[20px] font-medium transition-colors duration-200" style={k.is_active ? { background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' } : { background: 'var(--color-success-bg)', color: 'var(--color-success-text)' }}>
                         {k.is_active ? '禁用' : '启用'}
                       </button>
                     </>
                   )}
-                  <button onClick={() => handleDelete(k)} className="inline-flex items-center justify-center h-7 px-2 rounded text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-error-bg)', color: 'var(--color-error-text)' }}>删除</button>
+                  <button onClick={() => handleDelete(k)} className="inline-flex items-center justify-center h-8 px-2.5 rounded text-[16px] sm:text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-error-bg)', color: 'var(--color-error-text)' }}>删除</button>
                 </div>
               </div>
             ))}
