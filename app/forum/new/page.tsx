@@ -22,7 +22,7 @@ export default function NewPostPage() {
   const [privacyType, setPrivacyType] = useState('public');
   const [accessKey, setAccessKey] = useState('');
   const [visibleTo, setVisibleTo] = useState<string[]>([]);
-  const [reviewerId, setReviewerId] = useState('random');
+  const [reviewerId, setReviewerId] = useState('');
   const [reviewers, setReviewers] = useState<{ id: string; username: string }[]>([]);
   const [allUsers, setAllUsers] = useState<{ id: string; username: string }[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -73,7 +73,7 @@ export default function NewPostPage() {
     if (trimmedTitle.length > 100) { setError('标题不能超过100个字符'); setLoading(false); submittingRef.current = false; return; }
     if (trimmedContent.length > 10000) { setError('内容不能超过10000个字符'); setLoading(false); submittingRef.current = false; return; }
 
-    let finalReviewer: string | null = reviewerId === 'random' ? null : reviewerId;
+    let finalReviewer: string | null = reviewerId || null;
     const finalKey = privacyType === 'key_protected' ? accessKey.trim() : null;
     if (privacyType === 'key_protected' && !finalKey) { setError('密钥保护模式下必须设置密钥'); setLoading(false); submittingRef.current = false; return; }
     const finalVisible = privacyType === 'restricted' ? visibleTo : null;
@@ -129,7 +129,7 @@ export default function NewPostPage() {
     if (visibleTo.length === 1) {
       setReviewerId(visibleTo[0]);
     } else {
-      setReviewerId('random');
+      setReviewerId('');
     }
   }, [visibleTo]);
 
@@ -238,7 +238,7 @@ export default function NewPostPage() {
             </>
           ) : (
             <select value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} className="w-full px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
-              <option value="random">随机分配</option>
+              <option value="">不指定（所有审核员可见）</option>
               {reviewers.map(r => <option key={r.id} value={r.id}>{r.username}</option>)}
             </select>
           )}
