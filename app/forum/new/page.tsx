@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 import { sendNotification } from '@/lib/notifications';
+import { useDraft, type DraftData } from '@/lib/useDraft';
 
 const PRIVACY_OPTIONS = [
   { value: 'public', label: '公开' },
@@ -41,6 +42,34 @@ export default function NewPostPage() {
   const { webmasterUsername } = useSiteConfig();
   const isWebmaster = profile?.role === 'admin' && profile?.username === webmasterUsername;
   const isAdmin = profile?.role === 'admin';
+
+  // --- Draft auto-save ---
+  const draftValues: DraftData = useMemo(() => ({
+    title, content, privacyType, accessKey, visibleTo,
+    selectedTags, selectedBoardId, reviewerId,
+  }), [title, content, privacyType, accessKey, visibleTo, selectedTags, selectedBoardId, reviewerId]);
+
+  const { clearDraft, restoredDraft } = useDraft('forum_draft_new', draftValues);
+
+  useEffect(() => {
+    if (!restoredDraft) return;
+    const confirmed = window.confirm(
+      `检测到未发布的草稿，是否恢复？\n\n标题：${restoredDraft.title || '（无标题）'}\n\n点击"确定"恢复草稿，"取消"丢弃。`
+    );
+    if (confirmed) {
+      setTitle(restoredDraft.title);
+      setContent(restoredDraft.content);
+      setPrivacyType(restoredDraft.privacyType);
+      setAccessKey(restoredDraft.accessKey);
+      setVisibleTo(restoredDraft.visibleTo);
+      setSelectedTags(restoredDraft.selectedTags);
+      setSelectedBoardId(restoredDraft.selectedBoardId);
+      setReviewerId(restoredDraft.reviewerId);
+    } else {
+      clearDraft();
+    }
+  }, [restoredDraft]); // eslint-disable-line react-hooks/exhaustive-deps
+  // --- End draft ---
 
   useEffect(() => {
     if (!user) return;
@@ -105,6 +134,7 @@ export default function NewPostPage() {
         title: '有新帖子需要审核', content: `《${trimmedTitle}》等待你的审核`, link: `/admin/review`,
       }, token);
     }
+    clearDraft();
     router.replace('/forum');
   };
 

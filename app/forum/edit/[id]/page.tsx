@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
+import { useDraft, type DraftData } from '@/lib/useDraft';
 
 const PRIVACY_OPTIONS = [
   { value: 'public', label: '公开' }, { value: 'key_protected', label: '密钥解锁' },
@@ -35,6 +36,34 @@ export default function EditPostPage() {
   const [isTouch] = useState(() => typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
   const savingRef = useRef(false);
   const postId = params.id as string;
+
+  // --- Draft auto-save ---
+  const draftValues: DraftData = useMemo(() => ({
+    title, content, privacyType, accessKey, visibleTo,
+    selectedTags, selectedBoardId, reviewerId,
+  }), [title, content, privacyType, accessKey, visibleTo, selectedTags, selectedBoardId, reviewerId]);
+
+  const { clearDraft, restoredDraft } = useDraft(`forum_draft_edit_${postId}`, draftValues);
+
+  useEffect(() => {
+    if (!restoredDraft || loading) return;
+    const confirmed = window.confirm(
+      `检测到未发布的草稿，是否恢复？\n\n标题：${restoredDraft.title || '（无标题）'}\n\n点击"确定"恢复草稿，"取消"丢弃。`
+    );
+    if (confirmed) {
+      setTitle(restoredDraft.title);
+      setContent(restoredDraft.content);
+      setPrivacyType(restoredDraft.privacyType);
+      setAccessKey(restoredDraft.accessKey);
+      setVisibleTo(restoredDraft.visibleTo);
+      setSelectedTags(restoredDraft.selectedTags);
+      setSelectedBoardId(restoredDraft.selectedBoardId);
+      setReviewerId(restoredDraft.reviewerId);
+    } else {
+      clearDraft();
+    }
+  }, [restoredDraft, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  // --- End draft ---
 
   useEffect(() => {
     const fetchAll = async () => {
@@ -86,6 +115,7 @@ export default function EditPostPage() {
       await supabase.from('post_tags').insert(selectedTags.map(tagId => ({ post_id: postId, tag_id: tagId })));
     }
     setSaveMessage('保存成功，已重新提交审核');
+    clearDraft();
     setTimeout(() => router.replace('/profile/works'), 800);
   };
 
