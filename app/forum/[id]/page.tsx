@@ -315,12 +315,12 @@ export default function PostDetailPage() {
                 <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className={depth > 0 ? 'text-[14px] sm:text-[16px]' : 'text-[14px] sm:text-[20px]'} style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{comment.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(comment.created_at).toLocaleString('zh-CN')}</span></div><div className="flex items-center gap-2">{(isAdmin || currentUserId === comment.author_id) && <button onClick={() => handleDeleteComment(comment.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}{currentUserId && currentUserId !== comment.author_id && <button onClick={() => setReportTarget({ type: 'comment', id: comment.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div></div>
                 {comment.content.length > 150 && !expandedComments.has(comment.id) ? (
                   <>
-                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{comment.content}</p>
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
                     <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
                   </>
                 ) : (
                   <>
-                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{comment.content}</p>
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
                     {comment.content.length > 150 && <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
                   </>
                 )}
