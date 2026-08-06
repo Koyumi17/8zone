@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import AnimatedList from '@/components/animations/AnimatedList';
+import UserAvatar from '@/components/UserAvatar';
 
 type Post = {
   id: number;
@@ -14,6 +15,7 @@ type Post = {
   created_at: string;
   author_id: string;
   author_username?: string;
+  author_avatar?: string | null;
   status?: string;
   privacy_type?: string;
   board_id?: number | null;
@@ -66,11 +68,12 @@ function ForumContent() {
     const postIds = postsData.map(p => p.id);
     const authorIds = [...new Set(postsData.map(p => p.author_id))];
     const [profilesRes, tagsRes] = await Promise.all([
-      supabase.from('profiles').select('id, username').in('id', authorIds),
+      supabase.from('profiles').select('id, username, avatar_url').in('id', authorIds),
       supabase.from('post_tags').select('post_id, tags!inner(id, name, is_admin_only)').in('post_id', postIds),
     ]);
-    const usernameMap = new Map();
-    profilesRes.data?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username));
+    const usernameMap = new Map<string, string>();
+    const avatarMap = new Map<string, string | null>();
+    profilesRes.data?.forEach((p: { id: string; username: string; avatar_url?: string | null }) => { usernameMap.set(p.id, p.username); avatarMap.set(p.id, p.avatar_url || null); });
     const tagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
     tagsRes.data?.forEach((r: any) => {
       if (!tagMap.has(r.post_id)) tagMap.set(r.post_id, []);
@@ -78,6 +81,7 @@ function ForumContent() {
     });
     let result = postsData.map(post => ({
       ...post, author_username: usernameMap.get(post.author_id) || '未知用户',
+      author_avatar: avatarMap.get(post.author_id) || null,
       tags: tagMap.get(post.id) || [],
     }));
     if (activeTag) result = result.filter(p => p.tags?.some((t: { name: string }) => t.name === activeTag));
@@ -184,7 +188,7 @@ function ForumContent() {
       {posts.length === 0 ? (
         <div className="text-center py-16 sm:py-24"><p className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>暂无帖子</p><p className="mt-1 text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>快来发布第一个帖子吧</p></div>
       ) : (
-        <AnimatedList className="space-y-3">
+        <AnimatedList className="space-y-3 card-list">
           {posts.map((post) => (
             <div key={post.id} onClick={() => router.push(`/forum/${post.id}`)} className="block p-4 sm:p-6 card-lift cursor-pointer" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
               <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 flex flex-wrap items-center gap-2" style={{ color: 'var(--color-ink)', pointerEvents: 'none' }}>
@@ -196,7 +200,7 @@ function ForumContent() {
               </h2>
               <div className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed line-clamp-2 mb-3 sm:mb-4 break-words" style={{ color: post.privacy_type === 'key_protected' ? '#D97757' : 'var(--color-body)', pointerEvents: 'none' }}>{post.privacy_type === 'key_protected' ? '输入密钥方可阅读' : post.content}</div>
               <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>
-                <span onClick={(e) => { e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)', pointerEvents: 'auto' }}>{post.author_username}</span>
+                <span className="inline-flex items-center gap-1" style={{ pointerEvents: 'auto' }}><UserAvatar userId={post.author_id} username={post.author_username || '?'} avatarUrl={post.author_avatar} size={20} /><span onClick={(e) => { e.stopPropagation(); router.push(`/profile/${post.author_id}`); }} className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</span></span>
                 <span>{new Date(post.created_at).toLocaleDateString('zh-CN')}</span>
                 {post.status === 'pending' && <span className="px-2 py-0.5 text-[14px] sm:text-[20px] font-medium" style={{ background: 'var(--color-surface)' }}>审核中</span>}
                 {post.board_id && (

@@ -1,18 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { sendNotification } from '@/lib/notifications';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 
-type PendingPost = { id: number; title: string; content: string; created_at: string; author_id: string; author_username?: string; reviewer_id?: string; reviewer_username?: string; privacy_type?: string; access_key?: string; };
+type PendingPost = { id: number; title: string; content: string; created_at: string; author_id: string; author_username?: string; reviewer_id?: string; reviewer_username?: string; privacy_type?: string; access_key?: string; board_id?: number | null; board_name?: string; tags?: { id: number; name: string; is_admin_only: boolean }[]; };
 type TagRequest = { id: number; name: string; requested_by: string; requester_username?: string; status: string; created_at: string };
 
 export default function ReviewPage() {
   const [posts, setPosts] = useState<PendingPost[]>([]); const [loading, setLoading] = useState(true);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
+  const [overflowIds, setOverflowIds] = useState<Set<number>>(new Set());
+  const contentRefs = useRef<Map<number, HTMLParagraphElement>>(new Map());
   const toggleExpand = (id: number) => setExpandedIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   const { user, profile } = useAuth(); const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
   const isAdmin = profile?.role === 'admin';
@@ -25,7 +27,7 @@ export default function ReviewPage() {
   const [keyErrors, setKeyErrors] = useState<Record<number, string>>({});
   const router = useRouter(); const supabase = createClient();
 
-  useEffect(() => { const cr = async () => { if (!user) { router.push('/auth'); return; } if (!profile || (profile.role !== 'admin' && profile.role !== 'moderator')) { router.push('/'); return; } const { data, error } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, reviewer_id, privacy_type, access_key').eq('status', 'pending').order('created_at', { ascending: false }); if (error) { console.error('获取待审核帖子失败:', error.message); return; } const allData = data || []; const filtered = allData.filter(p => { if (!p.reviewer_id) return true; if (p.reviewer_id === user.id) return true; return false; }); const allUserIds = [...new Set([...filtered.map(p => p.author_id), ...filtered.map(p => p.reviewer_id).filter(Boolean)])]; const { data: profiles } = allUserIds.length > 0 ? await supabase.from('profiles').select('id, username').in('id', allUserIds as string[]) : { data: [] }; const usernameMap = new Map<string, string>(); profiles?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username)); setPosts(filtered.map(p => ({ ...p, author_username: usernameMap.get(p.author_id) || '未知用户', reviewer_username: p.reviewer_id ? (usernameMap.get(p.reviewer_id) || '未知') : undefined }))); setLoading(false); }; cr(); }, [supabase, router, user, profile, webmasterUsername]);
+  useEffect(() => { const cr = async () => { if (!user) { router.push('/auth'); return; } if (!profile || (profile.role !== 'admin' && profile.role !== 'moderator')) { router.push('/'); return; } const { data, error } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, reviewer_id, privacy_type, access_key, board_id').eq('status', 'pending').order('created_at', { ascending: false }); if (error) { console.error('获取待审核帖子失败:', error.message); return; } const allData = data || []; const filtered = allData.filter(p => { if (!p.reviewer_id) return true; if (p.reviewer_id === user.id) return true; return false; }); const allUserIds = [...new Set([...filtered.map(p => p.author_id), ...filtered.map(p => p.reviewer_id).filter(Boolean)])]; const [profilesRes, boardsRes, tagsRes] = await Promise.all([ allUserIds.length > 0 ? supabase.from('profiles').select('id, username').in('id', allUserIds as string[]) : Promise.resolve({ data: [] }), supabase.from('forum_boards').select('id, name, slug'), supabase.from('post_tags').select('post_id, tag_id, tags!inner(id, name, is_admin_only)').in('post_id', filtered.map(p => p.id)), ]); const usernameMap = new Map<string, string>(); profilesRes.data?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username)); const boardMap = new Map<number, string>(); boardsRes.data?.forEach((b: { id: number; name: string }) => boardMap.set(b.id, b.name)); const tagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>(); tagsRes.data?.forEach((r: any) => { if (!tagMap.has(r.post_id)) tagMap.set(r.post_id, []); tagMap.get(r.post_id)!.push(r.tags); }); setPosts(filtered.map(p => ({ ...p, author_username: usernameMap.get(p.author_id) || '未知用户', reviewer_username: p.reviewer_id ? (usernameMap.get(p.reviewer_id) || '未知') : undefined, board_name: p.board_id ? boardMap.get(p.board_id) : undefined, tags: tagMap.get(p.id) || [], }))); setLoading(false); }; cr(); }, [supabase, router, user, profile, webmasterUsername]);
 
   const canReview = (post: PendingPost) => {
     if (!profile) return false;
@@ -76,6 +78,17 @@ export default function ReviewPage() {
     }
     setTagRequests(prev => prev.filter(r => r.id !== reqId));
   };
+
+  // Detect content overflows for expand button
+  useEffect(() => {
+    const overflows = new Set<number>();
+    contentRefs.current.forEach((el, id) => {
+      if (!expandedIds.has(id) && el.scrollHeight > el.clientHeight) {
+        overflows.add(id);
+      }
+    });
+    setOverflowIds(overflows);
+  }, [posts, expandedIds]);
 
   if (loading) return <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>验证权限中...</p>;
   if (!isReviewer) return null;
@@ -135,11 +148,13 @@ export default function ReviewPage() {
               ) : (
               <div className="relative">
                 <p
+                  ref={(el) => { if (el) contentRefs.current.set(post.id, el); else contentRefs.current.delete(post.id); }}
                   className={`text-[20px] leading-relaxed mb-1 whitespace-pre-wrap break-words ${expandedIds.has(post.id) ? '' : 'line-clamp-5'}`}
                   style={{ color: 'var(--color-body)' }}
                 >
                   {post.content}
                 </p>
+                {overflowIds.has(post.id) && (
                 <button
                   onClick={() => toggleExpand(post.id)}
                   className="text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mb-4"
@@ -147,10 +162,15 @@ export default function ReviewPage() {
                 >
                   {expandedIds.has(post.id) ? '收起' : '展开全文'}
                 </button>
+                )}
               </div>
               )}
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                {post.board_name && <span className="text-[20px] px-1.5 py-0.5" style={{ color: 'var(--color-accent)', background: 'var(--color-surface)' }}>{post.board_name}</span>}
+                {post.tags && post.tags.length > 0 && post.tags.map(t => (
+                  <span key={t.id} className="text-[20px] px-1.5 py-0.5" style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)', background: 'var(--color-surface)' }}>#{t.name}</span>
+                ))}
                 <span className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
                   作者: {post.author_id === user?.id ? post.author_username : '***'}
                 </span>

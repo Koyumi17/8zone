@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import FilePreview from '@/components/FilePreview';
 import { sendNotification } from '@/lib/notifications';
+import UserAvatar from '@/components/UserAvatar';
 import type { FileStatus } from '@/lib/database.types';
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
@@ -19,8 +20,12 @@ type FileRecord = {
   status?: FileStatus;
   uploaded_by?: string;
   uploader_name?: string;
+  uploader_avatar?: string | null;
   privacy_type?: string | null;
   tags?: Tag[];
+  download_count?: number;
+  score?: number;
+  user_vote?: number | null;
 };
 
 type Props = {
@@ -43,7 +48,7 @@ function fileIcon(name: string): string {
   if (['doc', 'docx', 'odt'].includes(ext)) return '📝';
   if (['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return '📊';
   if (['ppt', 'pptx', 'odp'].includes(ext)) return '📽️';
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return '🖼️';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif'].includes(ext)) return '🖼️';
   if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext)) return '🎬';
   if (['mp3', 'wav', 'flac', 'aac'].includes(ext)) return '🎵';
   if (['txt', 'md', 'json', 'xml', 'html', 'css', 'js', 'ts', 'py', 'yaml', 'sql'].includes(ext)) return '📃';
@@ -63,6 +68,8 @@ function privacyLabel(type: string | null | undefined) {
   return null;
 }
 
+const DOWNLOAD_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
+
 export default function FileList({ filterStatus, showUploader, showTags, filterTag, onApprove, onReject }: Props) {
   const [files, setFiles] = useState<FileRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,48 +85,46 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
       let query = supabase.from('downloads').select('*').order('created_at', { ascending: false });
 
       if (filterStatus) {
-        // 审核页：只看指定状态
         query = query.eq('status', filterStatus);
       } else {
-        // 隐私过滤：非审核页只显示公开文件 + 用户自己的文件
         if (user?.id) {
           query = query.or(`privacy_type.is.null,privacy_type.eq.public,and(uploaded_by.eq.${user.id})`);
         } else {
           query = query.or('privacy_type.is.null,privacy_type.eq.public');
         }
         if (!isReviewer && user) {
-          // 公开页：已通过 + 用户自己的文件
           query = query.or(`status.eq.approved,and(uploaded_by.eq.${user.id},status.neq.rejected)`);
         } else if (!isReviewer) {
-          // 未登录：仅已通过
           query = query.eq('status', 'approved');
         }
       }
-      // isReviewer 且无 filterStatus → 显示全部（管理员在管理页）
 
       const { data, error } = await query;
       if (error) { console.error('获取文件列表失败:', error.message); setLoading(false); return; }
 
-      // 获取上传者名字
       let filesData = data || [];
       if (filesData.length > 0) {
         const fileIds = filesData.map((f: any) => f.id);
 
-        // 并行获取上传者名字和标签
+        // Parallel: uploader profiles, tags, votes
         const uploaderIds = showUploader
           ? [...new Set(filesData.map((f: any) => f.uploaded_by).filter(Boolean))] as string[]
           : [];
-        const [profilesResult, tagsResult] = await Promise.all([
+        const [profilesResult, tagsResult, votesResult, userVoteResult] = await Promise.all([
           uploaderIds.length > 0
-            ? supabase.from('profiles').select('id, username').in('id', uploaderIds)
+            ? supabase.from('profiles').select('id, username, avatar_url').in('id', uploaderIds)
             : Promise.resolve({ data: [] }),
           showTags !== false
             ? supabase.from('download_tags').select('download_id, tag_id, tags!inner(id, name, is_admin_only)').in('download_id', fileIds)
             : Promise.resolve({ data: [] }),
+          supabase.from('download_votes').select('download_id, vote_value').in('download_id', fileIds),
+          user?.id
+            ? supabase.from('download_votes').select('download_id, vote_value').in('download_id', fileIds).eq('user_id', user.id)
+            : Promise.resolve({ data: [] }),
         ]);
 
-        const nameMap = new Map<string, string>();
-        profilesResult.data?.forEach((p: any) => nameMap.set(p.id, p.username));
+        const profileMap = new Map<string, { username: string; avatar_url: string | null }>();
+        profilesResult.data?.forEach((p: any) => profileMap.set(p.id, { username: p.username, avatar_url: p.avatar_url }));
 
         const tagMap = new Map<number, Tag[]>();
         tagsResult.data?.forEach((r: any) => {
@@ -127,10 +132,23 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
           tagMap.get(r.download_id)!.push(r.tags);
         });
 
+        const scoreMap = new Map<number, number>();
+        votesResult.data?.forEach((v: { download_id: number; vote_value: number }) => {
+          scoreMap.set(v.download_id, (scoreMap.get(v.download_id) || 0) + v.vote_value);
+        });
+
+        const userVoteMap = new Map<number, number>();
+        userVoteResult.data?.forEach((v: { download_id: number; vote_value: number }) => {
+          userVoteMap.set(v.download_id, v.vote_value);
+        });
+
         filesData = filesData.map((f: any) => ({
           ...f,
-          uploader_name: nameMap.get(f.uploaded_by) || '未知用户',
+          uploader_name: profileMap.get(f.uploaded_by)?.username || '未知用户',
+          uploader_avatar: profileMap.get(f.uploaded_by)?.avatar_url || null,
           tags: tagMap.get(f.id) || [],
+          score: scoreMap.get(f.id) || 0,
+          user_vote: userVoteMap.get(f.id) || null,
         }));
       }
 
@@ -138,22 +156,57 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
       setLoading(false);
     };
     fetchFiles();
-  }, [supabase, filterStatus, showUploader]);
+  }, [supabase, filterStatus, showUploader, user?.id]);
 
-  const handleDownload = async (url: string, fileName: string) => {
+  const getToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };
+
+  const handleDownload = async (file: FileRecord) => {
+    // Track download (non-author only, with cooldown)
+    if (user?.id && file.uploaded_by !== user.id) {
+      const since = new Date(Date.now() - DOWNLOAD_COOLDOWN_MS).toISOString();
+      const { count } = await supabase
+        .from('download_logs')
+        .select('id', { count: 'exact', head: true })
+        .eq('download_id', file.id)
+        .eq('user_id', user.id)
+        .gte('downloaded_at', since);
+      if (!count || count === 0) {
+        await supabase.from('download_logs').insert({ download_id: file.id, user_id: user.id });
+        await supabase.rpc('increment_download_count', { download_id: file.id });
+        setFiles(prev => prev.map(f => f.id === file.id ? { ...f, download_count: (f.download_count || 0) + 1 } : f));
+      }
+    }
+    // Actually download
     try {
-      const res = await fetch(url);
+      const res = await fetch(file.file_url);
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = fileName;
+      a.download = file.file_name;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(blobUrl);
     } catch {
-      window.open(url, '_blank');
+      window.open(file.file_url, '_blank');
+    }
+  };
+
+  const handleVote = async (file: FileRecord, value: 1 | -1) => {
+    if (!user) { router.push('/auth'); return; }
+    if (file.uploaded_by === user.id) return; // can't vote own file
+    const cv = file.user_vote;
+    let nv: number | null = value;
+    if (cv === value) nv = null;
+    const os = file.score || 0;
+    setFiles(prev => prev.map(f =>
+      f.id === file.id ? { ...f, score: os + ((nv || 0) - (cv || 0)), user_vote: nv } : f
+    ));
+    if (nv === null) {
+      await supabase.from('download_votes').delete().eq('download_id', file.id).eq('user_id', user.id);
+    } else {
+      await supabase.from('download_votes').upsert({ download_id: file.id, user_id: user.id, vote_value: nv }, { onConflict: 'download_id, user_id' });
     }
   };
 
@@ -169,10 +222,8 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
     const { data: deleted, error: dbError } = await supabase.from('downloads').delete().eq('id', file.id).select();
     if (dbError || !deleted || deleted.length === 0) return;
     setFiles(files.filter(f => f.id !== file.id));
-    // 被他人删除时通知上传者
     if (file.uploaded_by && file.uploaded_by !== user.id) {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token || '';
+      const token = await getToken();
       if (token) await sendNotification({
         recipient_id: file.uploaded_by,
         type: 'file_deleted',
@@ -212,7 +263,13 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
               </div>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>
                 {new Date(file.created_at).toLocaleDateString('zh-CN')}
-                {showUploader && file.uploader_name && file.uploaded_by && <span> · <button onClick={(e) => { e.stopPropagation(); router.push(`/profile/${file.uploaded_by}`); }} className="transition-colors duration-200 hover:opacity-70">{file.uploader_name}</button></span>}
+                {showUploader && file.uploader_name && file.uploaded_by && (
+                  <span className="inline-flex items-center gap-1">
+                    <span>·</span>
+                    <UserAvatar userId={file.uploaded_by} username={file.uploader_name} avatarUrl={file.uploader_avatar} size={20} />
+                    <button onClick={(e) => { e.stopPropagation(); router.push(`/profile/${file.uploaded_by}`); }} className="transition-colors duration-200 hover:opacity-70">{file.uploader_name}</button>
+                  </span>
+                )}
                 {file.tags && file.tags.length > 0 && (
                   <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
                     {file.tags.map(t => (
@@ -234,8 +291,19 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
               </>
             ) : (
               <>
+                {/* Vote buttons */}
+                <button onClick={() => handleVote(file, 1)} className="text-[16px] sm:text-[20px] px-1.5 py-0.5 transition-colors duration-200" style={{ color: file.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }} title="好评">
+                  {file.score && file.score > 0 ? `👍 ${file.score}` : '👍'}
+                </button>
+                <button onClick={() => handleVote(file, -1)} className="text-[16px] sm:text-[20px] px-1.5 py-0.5 transition-colors duration-200" style={{ color: file.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }} title="差评">
+                  👎
+                </button>
+                {/* Download count */}
+                <span className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }} title="非作者下载次数">
+                  ⬇ {(file.download_count || 0)}
+                </span>
                 <button onClick={() => setPreviewFile(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}>预览</button>
-                <button onClick={() => handleDownload(file.file_url, file.file_name)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>下载</button>
+                <button onClick={() => handleDownload(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>下载</button>
                 {(isAdmin || (user && file.uploaded_by === user.id)) && (
                   <button onClick={() => handleDelete(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-error)' }}>删除</button>
                 )}

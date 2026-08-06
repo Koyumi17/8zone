@@ -12,7 +12,7 @@ type PostItem = {
   title: string;
   content: string;
   created_at: string;
-  visibility: string;
+  privacy_type: string | null;
   author_id: string;
 };
 
@@ -21,7 +21,7 @@ type DownloadItem = {
   file_name: string;
   file_url: string;
   created_at: string;
-  visibility: string;
+  privacy_type: string | null;
   uploaded_by: string;
 };
 
@@ -43,7 +43,7 @@ export default function WorksPage() {
 
       const { data: postsData } = await supabase
         .from('forum_posts')
-        .select('id, title, content, created_at, visibility, author_id')
+        .select('id, title, content, created_at, privacy_type, author_id')
         .eq('author_id', user!.id)
         .neq('status', 'rejected')
         .order('created_at', { ascending: false });
@@ -51,7 +51,7 @@ export default function WorksPage() {
 
       const { data: downloadsData } = await supabase
         .from('downloads')
-        .select('id, file_name, file_url, created_at, visibility, uploaded_by')
+        .select('id, file_name, file_url, created_at, privacy_type, uploaded_by')
         .eq('uploaded_by', user!.id)
         .order('created_at', { ascending: false });
       setDownloads(downloadsData || []);
@@ -109,14 +109,14 @@ export default function WorksPage() {
     setMenuOpenId(null);
   };
 
-  const handleToggleVisibility = async (postId: number, currentVisibility: string) => {
-    const newVisibility = currentVisibility === 'public' ? 'private' : 'public';
+  const handleToggleVisibility = async (postId: number, currentPrivacy: string | null) => {
+    const newPrivacy = currentPrivacy === 'public' ? 'self_only' : 'public';
     const { error } = await supabase
       .from('forum_posts')
-      .update({ visibility: newVisibility })
+      .update({ privacy_type: newPrivacy })
       .eq('id', postId);
     if (!error) {
-      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, visibility: newVisibility } : p)));
+      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, privacy_type: newPrivacy } : p)));
     }
     setMenuOpenId(null);
   };
@@ -175,7 +175,7 @@ export default function WorksPage() {
                   <span>{new Date(item.created_at).toLocaleDateString('zh-CN')}</span>
                   {tab === 'posts' && (
                     <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[20px] font-medium" style={{ background: 'var(--color-surface)', color: 'var(--color-muted)' }}>
-                      {item.visibility === 'public' ? '公开' : '私有'}
+                      {item.privacy_type === 'public' || !item.privacy_type ? '公开' : item.privacy_type === 'self_only' ? '私有' : item.privacy_type === 'key_protected' ? '密钥' : '受限'}
                     </span>
                   )}
                 </div>
@@ -205,11 +205,11 @@ export default function WorksPage() {
                     {tab === 'posts' && (
                       <>
                         <button
-                          onClick={() => handleToggleVisibility(item.id, item.visibility)}
+                          onClick={() => handleToggleVisibility(item.id, item.privacy_type)}
                           className="block w-full text-left px-3 py-1.5 text-[20px] font-medium transition-colors duration-200 hover:opacity-70"
                           style={{ color: 'var(--color-body)' }}
                         >
-                          {item.visibility === 'public' ? '设为私有' : '设为公开'}
+                          {item.privacy_type === 'public' || !item.privacy_type ? '设为私有' : '设为公开'}
                         </button>
                         <button
                           onClick={() => router.push(`/forum/edit/${item.id}`)}

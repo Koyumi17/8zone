@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 
@@ -9,7 +9,7 @@ type PostDetail = {
   title: string;
   content: string;
   created_at: string;
-  visibility: string;
+  privacy_type: string | null;
   author_id: string;
 };
 
@@ -21,6 +21,18 @@ export default function PostWorksDetailPage() {
   const [likes, setLikes] = useState(0);
   const [dislikes, setDislikes] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const contentRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (!post || expanded) { setOverflows(false); return; }
+    const el = contentRef.current;
+    if (!el) return;
+    const check = () => setOverflows(el.scrollHeight > el.clientHeight);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, [post, expanded]);
 
   useEffect(() => {
     const fetchPost = async () => {
@@ -60,14 +72,14 @@ export default function PostWorksDetailPage() {
         {post.title}
       </h1>
       <p className="text-[20px] mb-8" style={{ color: 'var(--color-muted)' }}>
-        {new Date(post.created_at).toLocaleString('zh-CN')} · {post.visibility === 'public' ? '公开' : '私有'}
+        {new Date(post.created_at).toLocaleString('zh-CN')} · {post.privacy_type === 'public' || !post.privacy_type ? '公开' : post.privacy_type === 'self_only' ? '私有' : post.privacy_type === 'key_protected' ? '密钥' : '受限'}
       </p>
 
       <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
         <h2 className="font-[family-name:var(--font-heading)] text-[20px] font-medium mb-3" style={{ color: 'var(--color-ink)' }}>内容</h2>
         <div>
-          <p className={`font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${expanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-body)' }}>{post.content}</p>
-          {post.content.length > 300 && (
+          <p ref={contentRef} className={`font-[family-name:var(--font-body)] text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${expanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-body)' }}>{post.content}</p>
+          {overflows && (
             <button onClick={() => setExpanded(!expanded)} className="text-[20px] font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>
               {expanded ? '收起' : '展开全文'}
             </button>

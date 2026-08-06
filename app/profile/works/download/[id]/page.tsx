@@ -9,7 +9,7 @@ type DownloadItem = {
   file_name: string;
   file_url: string;
   created_at: string;
-  visibility: string;
+  privacy_type: string | null;
   uploaded_by: string;
 };
 
@@ -44,7 +44,7 @@ export default function DownloadWorksDetailPage() {
         {item.file_name}
       </h1>
       <p className="text-[20px] mb-8" style={{ color: 'var(--color-muted)' }}>
-        {new Date(item.created_at).toLocaleString('zh-CN')} · {item.visibility === 'public' ? '公开' : '私有'}
+        {new Date(item.created_at).toLocaleString('zh-CN')} · {item.privacy_type === 'public' || !item.privacy_type ? '公开' : item.privacy_type === 'self_only' ? '私有' : item.privacy_type === 'key_protected' ? '密钥' : '受限'}
       </p>
       <div className="rounded-xl p-8 text-center" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
         <span className="text-5xl mb-4 block">📄</span>

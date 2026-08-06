@@ -48,6 +48,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Performance: skip rendering off-screen list items */
+.card-list {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 500px;
+}
+
 input, textarea, select, button {
   font-family: var(--font-body);
   font-weight: 500;

@@ -7,6 +7,8 @@ import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 import { sendNotification } from '@/lib/notifications';
 import { useDraft, type DraftData } from '@/lib/useDraft';
+import MentionTextarea from '@/components/MentionTextarea';
+import { resolveMentionIds } from '@/lib/mentions';
 
 const PRIVACY_OPTIONS = [
   { value: 'public', label: '公开' },
@@ -24,8 +26,8 @@ export default function NewPostPage() {
   const [accessKey, setAccessKey] = useState('');
   const [visibleTo, setVisibleTo] = useState<string[]>([]);
   const [reviewerId, setReviewerId] = useState('');
-  const [reviewers, setReviewers] = useState<{ id: string; username: string }[]>([]);
-  const [allUsers, setAllUsers] = useState<{ id: string; username: string }[]>([]);
+  const [reviewers, setReviewers] = useState<{ id: string; username: string; student_id: string | null }[]>([]);
+  const [allUsers, setAllUsers] = useState<{ id: string; username: string; student_id: string | null }[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTags, setSelectedTags] = useState<number[]>([]);
   const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
@@ -75,8 +77,8 @@ export default function NewPostPage() {
     if (!user) return;
     const fetchData = async () => {
       const [revRes, usersRes, tagsRes, boardsRes] = await Promise.all([
-        supabase.from('profiles').select('id, username').in('role', ['admin', 'moderator']),
-        supabase.from('profiles').select('id, username').order('username'),
+        supabase.from('profiles').select('id, username, student_id').in('role', ['admin', 'moderator']),
+        supabase.from('profiles').select('id, username, student_id').order('username'),
         supabase.from('tags').select('*').order('name'),
         supabase.from('forum_boards').select('id, name, slug').order('display_order'),
       ]);
@@ -134,6 +136,19 @@ export default function NewPostPage() {
         title: '有新帖子需要审核', content: `《${trimmedTitle}》等待你的审核`, link: `/admin/review`,
       }, token);
     }
+    // @mention notifications
+    const mentionIds = resolveMentionIds(trimmedContent, allUsers, user.id);
+    if (mentionIds.length > 0) {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token || '';
+      for (const mid of mentionIds) {
+        await sendNotification({
+          recipient_id: mid, type: 'mention',
+          title: '有人提到了你', content: `${profile?.username || '用户'} 在帖子《${trimmedTitle}》中提到了你`, link: `/forum/${postData!.id}`,
+          sender_name: profile?.username || undefined,
+        }, token);
+      }
+    }
     clearDraft();
     router.replace('/forum');
   };
@@ -176,7 +191,7 @@ export default function NewPostPage() {
         </div>
         <div>
           <label className="block text-[16px] sm:text-[20px] font-medium mb-1.5" style={{ color: 'var(--color-ink)' }}>内容</label>
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { if (e.altKey) { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; setContent(v => v.slice(0, s) + '\n' + v.slice(t.selectionEnd)); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (!isTouch) { e.preventDefault(); handleSubmit(e as unknown as React.FormEvent); } } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder={isTouch ? "内容（不超过10000字）" : "内容（不超过10000字 · Enter 发送 · Alt+Enter 换行）"} rows={10} maxLength={10000} required />
+          <MentionTextarea value={content} onChange={setContent} onKeyDown={(e) => { if (e.key === 'Enter') { if (e.altKey) { e.preventDefault(); const t = e.currentTarget as HTMLTextAreaElement; const s = t.selectionStart; setContent((v: string) => v.slice(0, s) + '\n' + v.slice(t.selectionEnd)); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (!isTouch) { e.preventDefault(); handleSubmit(e as unknown as React.FormEvent); } } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder={isTouch ? "内容（不超过10000字 · @用户名 提及）" : "内容（不超过10000字 · Enter 发送 · @提及 · Alt+Enter 换行）"} rows={10} maxLength={10000} required />
         </div>
 
         {/* 标签 */}
@@ -249,7 +264,7 @@ export default function NewPostPage() {
               <div className="max-h-48 overflow-y-auto space-y-1 p-2" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
                 {allUsers.filter(u => u.id !== user?.id).map(u => (
                   <label key={u.id} className="flex items-center gap-2 py-1 px-2 cursor-pointer text-[16px] sm:text-[20px]" style={{ color: 'var(--color-ink)' }}>
-                    <input type="checkbox" checked={visibleTo.includes(u.id)} onChange={() => toggleUser(u.id)} className="w-4 h-4" />{u.username}
+                    <input type="checkbox" checked={visibleTo.includes(u.id)} onChange={() => toggleUser(u.id)} className="w-4 h-4" />{u.username}{u.student_id && <span style={{ color: 'var(--color-muted)' }}>({u.student_id})</span>}
                   </label>
                 ))}
               </div>
@@ -270,7 +285,7 @@ export default function NewPostPage() {
           ) : (
             <select value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} className="w-full px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
               <option value="">不指定（所有审核员可见）</option>
-              {reviewers.map(r => <option key={r.id} value={r.id}>{r.username}</option>)}
+              {reviewers.map(r => <option key={r.id} value={r.id}>{r.username}{r.student_id ? ` (${r.student_id})` : ''}</option>)}
             </select>
           )}
         </div>

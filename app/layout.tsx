@@ -30,6 +30,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh">
+      <head>
+        {/* Preconnect to Supabase for faster API/Storage requests */}
+        <link rel="preconnect" href="https://eogtrhxzulronvldofon.supabase.co" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://eogtrhxzulronvldofon.supabase.co" />
+      </head>
       <body className="antialiased">
         <ToastProvider>
           <ConfirmModalProvider>

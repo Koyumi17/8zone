@@ -11,12 +11,12 @@ import FileList from '@/components/FileList';
 // 普通用户仅允许上传 FilePreview 支持预览的类型
 const ALLOWED_EXTENSIONS = [
   'pdf',
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif',
   'txt', 'md', 'markdown', 'csv', 'json', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'jsx', 'py', 'yaml', 'yml', 'sql',
   'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
   'mp3', 'wav', 'flac', 'aac', 'ogg',
 ];
-const IMG_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
+const IMG_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'];
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
 
@@ -125,7 +125,7 @@ function DownloadsContent() {
         </div>
         <div className="flex gap-2 flex-shrink-0">
           {user && (
-            <button onClick={() => setShowUpload(!showUpload)} className="inline-flex items-center justify-center h-10 px-3 sm:px-5 rounded-lg text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200 whitespace-nowrap" style={{ background: 'var(--color-accent)' }}>
+            <button onClick={() => { setShowUpload(!showUpload); if (showUpload) { setUploadSuccess(''); setUploadError(''); } }} className="inline-flex items-center justify-center h-10 px-3 sm:px-5 rounded-lg text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200 whitespace-nowrap" style={{ background: 'var(--color-accent)' }}>
               {showUpload ? '取消上传' : '上传文件'}
             </button>
           )}
@@ -149,13 +149,18 @@ function DownloadsContent() {
               onDrop={(e) => { e.preventDefault(); setDragOver(false); const dropped = e.dataTransfer.files?.[0]; if (dropped) { fileRef.current = dropped; setFile(dropped); } }}
               onClick={() => document.getElementById('publicFileInput')?.click()}
             >
-              <span className="text-4xl block mb-3">📁</span>
+              <span className="text-4xl block mb-3">{file ? '📎' : '📁'}</span>
               <p className="font-[family-name:var(--font-body)] text-[20px] font-medium mb-1" style={{ color: 'var(--color-ink)' }}>
                 {file ? file.name : '点击或拖拽文件到此处'}
               </p>
               <p className="text-[20px]" style={{ color: 'var(--color-muted)' }}>
-                {file && file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : file ? '已选取' : '仅支持可预览文件：文档、图片、文本、音频'}
+                {file && file.size > 0
+                  ? `${(file.size / 1024 / 1024).toFixed(2)} MB · ${file.name.split('.').pop()?.toUpperCase() || '未知'}`
+                  : file ? '已选取' : '仅支持可预览文件：文档、图片、文本、音频'}
               </p>
+              {file && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); fileRef.current = null; setFile(null); }} className="mt-2 text-[16px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-error)' }}>移除文件</button>
+              )}
               <input id="publicFileInput" type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="sr-only" required />
             </div>
             {uploadError && <p className="text-[20px] text-red-500">{uploadError}</p>}
