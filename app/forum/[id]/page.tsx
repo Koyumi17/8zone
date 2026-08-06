@@ -131,30 +131,6 @@ export default function PostDetailPage() {
     }
   };
 
-  // Overflow detection for post content
-  useEffect(() => {
-    if (!post || contentExpanded) { setContentOverflows(false); return; }
-    const el = contentRef.current;
-    if (!el) return;
-    const check = () => setContentOverflows(el.scrollHeight > el.clientHeight);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, [post, contentExpanded]);
-
-  // Overflow detection for comments (deferred to avoid sync layout thrashing)
-  useEffect(() => {
-    let cancelled = false;
-    const raf = requestAnimationFrame(() => {
-      if (cancelled) return;
-      const ids = new Set<number>();
-      commentRefs.current.forEach((el, id) => {
-        if (!expandedComments.has(id) && el.scrollHeight > el.clientHeight + 2) ids.add(id);
-      });
-      if (!cancelled) setCommentOverflows(ids);
-    });
-    return () => { cancelled = true; cancelAnimationFrame(raf); };
-  }, [comments, expandedComments]);
 
   // Build username→id map for MentionRenderer (MUST be before conditional returns)
   const userMap = useMemo(() => {
@@ -299,13 +275,13 @@ export default function PostDetailPage() {
           </div>
         )}
         <div className="relative">
-          <div ref={contentRef} className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}>{renderContent(post.content)}</div>
-          {contentOverflows && (
+          <div className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}>{renderContent(post.content)}</div>
+          {post.content.length > 150 && (
             <button onClick={() => setContentExpanded(!contentExpanded)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mt-2 mb-6 sm:mb-8" style={{ color: 'var(--color-accent)' }}>
               {contentExpanded ? '收起' : '展开全文'}
             </button>
           )}
-          {!contentOverflows && <div className="mb-6 sm:mb-8" />}
+          {post.content.length <= 150 && <div className="mb-6 sm:mb-8" />}
         </div>
         <div className="flex items-center gap-2 sm:gap-3 pt-4 sm:pt-6" style={{ borderTop: '1px solid var(--color-hairline)' }}>
           <button onClick={() => handlePostVote(1)} className="px-3 sm:px-4 py-1.5 sm:py-2 text-[14px] sm:text-[20px] font-medium transition-colors duration-200" style={post.user_vote === 1 ? { background: 'var(--color-accent)', color: 'white' } : { background: 'var(--color-surface)', color: 'var(--color-body)' }}>好评</button>
@@ -337,15 +313,15 @@ export default function PostDetailPage() {
             return (
               <div key={comment.id} className={depth === 0 ? 'pb-4 sm:pb-5' : 'ml-4 sm:ml-6 pl-3 sm:pl-4 py-2 mb-2'} style={depth === 0 ? { borderBottom: '1px solid var(--color-hairline)' } : { borderLeft: '2px solid var(--color-hairline)' }}>
                 <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className="inline-flex items-center gap-1"><UserAvatar userId={comment.author_id} username={comment.author_username || '?'} avatarUrl={avatarMap.get(comment.author_id) ?? null} size={depth > 0 ? 16 : 20} /><span className={depth > 0 ? 'text-[14px] sm:text-[16px]' : 'text-[14px] sm:text-[20px]'} style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{comment.author_username}</span></span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(comment.created_at).toLocaleString('zh-CN')}</span></div><div className="flex items-center gap-2">{(isAdmin || currentUserId === comment.author_id) && <button onClick={() => handleDeleteComment(comment.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}{currentUserId && currentUserId !== comment.author_id && <button onClick={() => setReportTarget({ type: 'comment', id: comment.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div></div>
-                {commentOverflows.has(comment.id) && !expandedComments.has(comment.id) ? (
+                {comment.content.length > 150 && !expandedComments.has(comment.id) ? (
                   <>
-                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
                     <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
                   </>
                 ) : (
                   <>
-                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
-                    {commentOverflows.has(comment.id) && <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
+                    <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
+                    {comment.content.length > 150 && <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
                   </>
                 )}
                 <div className="flex items-center gap-1 sm:gap-2 mb-2">
