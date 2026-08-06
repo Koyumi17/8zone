@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createClient } from '@/lib/supabase';
 
-type MentionUser = { id: string; username: string; student_id: string | null };
+type MentionUser = { id: string; username: string };
 
 type Props = {
   value: string;
@@ -32,7 +32,7 @@ export default function MentionTextarea({
   const [suggestions, setSuggestions] = useState<MentionUser[]>([]);
 
   useEffect(() => {
-    client.from('profiles').select('id, username, student_id').order('username').then(({ data }) => {
+    client.from('profiles').select('id, username').order('username').then(({ data }) => {
       if (data) setAllUsers(data);
     });
   }, [client]);
@@ -96,7 +96,7 @@ export default function MentionTextarea({
               onMouseDown={(e) => { e.preventDefault(); insertMention(u); }}
               className="w-full text-left px-3 py-2 text-[16px] sm:text-[20px] hover:opacity-70 transition-colors duration-100"
               style={{ color: 'var(--color-ink)' }}>
-              @{u.username}{u.student_id && <span className="ml-1" style={{ color: 'var(--color-muted)' }}>({u.student_id})</span>}
+              @{u.username}
             </button>
           ))}
         </div>
