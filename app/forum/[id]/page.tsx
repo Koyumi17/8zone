@@ -9,7 +9,7 @@ import { verifySecurityAction } from '@/lib/verifySecurity';
 import { useAuth } from '@/lib/AuthContext';
 import MentionTextarea from '@/components/MentionTextarea';
 import MentionRenderer from '@/components/MentionRenderer';
-import { resolveMentionIds } from '@/lib/mentions';
+import { extractMentions } from '@/lib/mentions';
 import UserAvatar from '@/components/UserAvatar';
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
@@ -19,7 +19,7 @@ type Post = {
   privacy_type?: string; visible_to?: string[]; access_key?: string; status?: string;
   board_id?: number | null; is_pinned?: boolean; tags?: Tag[];
 };
-type Comment = { id: number; content: string; created_at: string; author_id: string; author_username?: string; score?: number; user_vote?: number | null; parent_id?: number | null; };
+type Comment = { id: number; content: string; created_at: string; author_id: string; author_username?: string; author_avatar_url?: string | null; score?: number; user_vote?: number | null; parent_id?: number | null; };
 
 export default function PostDetailPage() {
   const params = useParams(); const router = useRouter();
@@ -39,7 +39,6 @@ export default function PostDetailPage() {
   const [contentOverflows, setContentOverflows] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
-  const [allProfiles, setAllProfiles] = useState<{ id: string; username: string; avatar_url?: string | null }[]>([]);
   const [isTouch] = useState(() => typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
 
   const handleReport = async () => {
@@ -57,12 +56,10 @@ export default function PostDetailPage() {
 
   useEffect(() => {
     const fetchMeta = async () => {
-      const [boardsRes, profilesRes] = await Promise.all([
-        supabase.from('forum_boards').select('id, name, slug').order('display_order'),
-        supabase.from('profiles').select('id, username, avatar_url').order('username'),
-      ]);
-      if (boardsRes.data) setBoards(boardsRes.data);
-      if (profilesRes.data) setAllProfiles(profilesRes.data);
+      try {
+        const boardsRes = await supabase.from('forum_boards').select('id, name, slug').order('display_order');
+        if (boardsRes.data) setBoards(boardsRes.data);
+      } catch (err) { console.error('fetchMeta error:', err); }
     };
     fetchMeta();
   }, [supabase]);
@@ -115,7 +112,8 @@ export default function PostDetailPage() {
       if (!commentsData || commentsData.length === 0) { setComments([]); return; }
       const authorIds = [...new Set(commentsData.map(c => c.author_id))];
       const { data: profilesData } = await supabase.from('profiles').select('id, username, avatar_url').in('id', authorIds);
-      const usernameMap = new Map<string, string>(); const avatarCommentMap = new Map<string, string | null>(); profilesData?.forEach((p: { id: string; username: string; avatar_url?: string | null }) => { usernameMap.set(p.id, p.username); avatarCommentMap.set(p.id, p.avatar_url || null); });
+      const profileMap = new Map<string, { username: string; avatar_url: string | null }>();
+      profilesData?.forEach((p: { id: string; username: string; avatar_url?: string | null }) => profileMap.set(p.id, { username: p.username, avatar_url: p.avatar_url || null }));
       const commentIds = commentsData.map(c => c.id);
       const [votesData, userVotesData] = await Promise.all([
         supabase.from('comment_votes').select('comment_id, vote_value').in('comment_id', commentIds),
@@ -123,7 +121,10 @@ export default function PostDetailPage() {
       ]);
       const scoreMap = new Map<number, number>(); votesData.data?.forEach((v: { comment_id: number; vote_value: number }) => scoreMap.set(v.comment_id, (scoreMap.get(v.comment_id) || 0) + v.vote_value));
       const userVoteMap = new Map<number, number>(); userVotesData.data?.forEach((v: { comment_id: number; vote_value: number }) => userVoteMap.set(v.comment_id, v.vote_value));
-      setComments(commentsData.map(c => ({ ...c, author_username: usernameMap.get(c.author_id) || '未知用户', score: scoreMap.get(c.id) || 0, user_vote: userVoteMap.get(c.id) || null })));
+      setComments(commentsData.map(c => {
+        const pf = profileMap.get(c.author_id);
+        return { ...c, author_username: pf?.username || '未知用户', author_avatar_url: pf?.avatar_url || null, score: scoreMap.get(c.id) || 0, user_vote: userVoteMap.get(c.id) || null };
+      }));
     };
     if (postId) fetchData();
   }, [postId, supabase, router, user]);
@@ -203,9 +204,29 @@ export default function PostDetailPage() {
   const handlePostVote = async (value: 1 | -1) => { if (!currentUserId || !post) { router.push('/auth'); return; } const cv = post.user_vote; let nv: number | null = value; if (cv === value) nv = null; const os = post.score || 0; const ov = post.user_vote; setPost({ ...post, score: os + ((nv || 0) - (ov || 0)), user_vote: nv }); if (nv === null) { await supabase.from('post_votes').delete().eq('post_id', post.id).eq('user_id', currentUserId); } else { await supabase.from('post_votes').upsert({ post_id: post.id, user_id: currentUserId, vote_value: nv }, { onConflict: 'post_id, user_id' }); if (post.author_id !== currentUserId) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: nv === 1 ? 'post_like' : 'post_dislike', title: `有人${nv === 1 ? '点赞' : '差评'}了你的帖子`, content: `你的帖子《${post.title}》收到了一个${nv === 1 ? '点赞' : '差评'}`, link: `/forum/${post.id}` }, token); } } };
   const handleCommentVote = async (commentId: number, value: 1 | -1) => { if (!currentUserId) { router.push('/auth'); return; } const idx = comments.findIndex(c => c.id === commentId); if (idx === -1) return; const c = comments[idx]; let nv: number | null = value; if (c.user_vote === value) nv = null; const up = [...comments]; up[idx] = { ...c, score: (c.score || 0) + ((nv || 0) - (c.user_vote || 0)), user_vote: nv }; setComments(up); if (nv === null) { await supabase.from('comment_votes').delete().eq('comment_id', commentId).eq('user_id', currentUserId); } else { await supabase.from('comment_votes').upsert({ comment_id: commentId, user_id: currentUserId, vote_value: nv }, { onConflict: 'comment_id, user_id' }); if (c.author_id !== currentUserId) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: c.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: nv === 1 ? 'comment_like' : 'comment_dislike', title: `有人${nv === 1 ? '点赞' : '差评'}了你的评论`, content: '你的评论收到了评价', link: `/forum/${postId}#comment-${commentId}` }, token); } } };
 
-  const handleSubmitComment = async (e?: React.FormEvent) => { if (e) e.preventDefault(); if (submittingRef.current) return; const trimmed = newComment.trim(); if (!trimmed) return; if (trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } submittingRef.current = true; setSubmitting(true); await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed }); setNewComment(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username').in('id', aids); const um = new Map(); pds?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username)); setComments(fc.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户', score: 0, user_vote: null }))); } if (post && post.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: 'comment', title: '有人评论了你的帖子', content: `${currentUsername || '用户'} 评论了《${post.title}》：${trimmed.length > 50 ? trimmed.slice(0, 50) + '...' : trimmed}`, link: `/forum/${postId}` }, token); } const mentionIds = resolveMentionIds(trimmed, allProfiles, user.id); if (mentionIds.length > 0) { const token = await getAccessToken(); for (const mid of mentionIds) { if (token) await sendNotification({ recipient_id: mid, type: 'mention', title: '有人提到了你', content: `${currentUsername || '用户'} 在评论中提到了你`, link: `/forum/${postId}`, sender_name: currentUsername || undefined }, token); } } setSubmitting(false); submittingRef.current = false; };
+  // Helper: send mention notifications by querying profiles on-demand
+  const sendMentionNotifications = async (text: string, link: string) => {
+    const mentions = extractMentions(text);
+    if (mentions.length === 0) return;
+    const { data: mp } = await supabase.from('profiles').select('id, username').in('username', mentions);
+    if (!mp || mp.length === 0) return;
+    const token = await getAccessToken();
+    if (!token) return;
+    for (const p of mp) {
+      if (p.id !== user?.id) {
+        await sendNotification({
+          recipient_id: p.id, type: 'mention',
+          title: '有人提到了你',
+          content: `${currentUsername || '用户'} 提到了你`,
+          link, sender_name: currentUsername || undefined,
+        }, token);
+      }
+    }
+  };
 
-  const handleSubmitReply = async (parentId: number) => { if (submittingRef.current) return; const trimmed = replyContent.trim(); if (!trimmed || trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } submittingRef.current = true; await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed, parent_id: parentId }); setReplyTo(null); setReplyContent(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username').in('id', aids); const um = new Map(); pds?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username)); setComments(fc.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户', score: 0, user_vote: null }))); } const parentComment = comments.find(c => c.id === parentId); if (parentComment && parentComment.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: parentComment.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: 'reply', title: '有人回复了你的评论', content: `${currentUsername || '用户'} 回复了你的评论：${trimmed.length > 50 ? trimmed.slice(0, 50) + '...' : trimmed}`, link: `/forum/${postId}#comment-${parentId}` }, token); } const mentionIds = resolveMentionIds(trimmed, allProfiles, user.id); if (mentionIds.length > 0) { const token = await getAccessToken(); for (const mid of mentionIds) { if (token) await sendNotification({ recipient_id: mid, type: 'mention', title: '有人提到了你', content: `${currentUsername || '用户'} 在回复中提到了你`, link: `/forum/${postId}#comment-${parentId}`, sender_name: currentUsername || undefined }, token); } } submittingRef.current = false; };
+  const handleSubmitComment = async (e?: React.FormEvent) => { if (e) e.preventDefault(); if (submittingRef.current) return; const trimmed = newComment.trim(); if (!trimmed) return; if (trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } submittingRef.current = true; setSubmitting(true); await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed }); setNewComment(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username, avatar_url').in('id', aids); const pm = new Map<string, { username: string; avatar_url: string | null }>(); pds?.forEach((p: { id: string; username: string; avatar_url?: string | null }) => pm.set(p.id, { username: p.username, avatar_url: p.avatar_url || null })); setComments(fc.map(c => { const pf = pm.get(c.author_id); return { ...c, author_username: pf?.username || '未知用户', author_avatar_url: pf?.avatar_url || null, score: 0, user_vote: null }; })); } if (post && post.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: 'comment', title: '有人评论了你的帖子', content: `${currentUsername || '用户'} 评论了《${post.title}》：${trimmed.length > 50 ? trimmed.slice(0, 50) + '...' : trimmed}`, link: `/forum/${postId}` }, token); } await sendMentionNotifications(trimmed, `/forum/${postId}`); setSubmitting(false); submittingRef.current = false; };
+
+  const handleSubmitReply = async (parentId: number) => { if (submittingRef.current) return; const trimmed = replyContent.trim(); if (!trimmed || trimmed.length > 2000) return; if (!user) { router.push('/auth'); return; } submittingRef.current = true; await supabase.from('post_comments').insert({ post_id: postId, author_id: user.id, content: trimmed, parent_id: parentId }); setReplyTo(null); setReplyContent(''); const { data: fc } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true }); if (fc) { const aids = [...new Set(fc.map(c => c.author_id))]; const { data: pds } = await supabase.from('profiles').select('id, username, avatar_url').in('id', aids); const pm = new Map<string, { username: string; avatar_url: string | null }>(); pds?.forEach((p: { id: string; username: string; avatar_url?: string | null }) => pm.set(p.id, { username: p.username, avatar_url: p.avatar_url || null })); setComments(fc.map(c => { const pf = pm.get(c.author_id); return { ...c, author_username: pf?.username || '未知用户', author_avatar_url: pf?.avatar_url || null, score: 0, user_vote: null }; })); } const parentComment = comments.find(c => c.id === parentId); if (parentComment && parentComment.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: parentComment.author_id, sender_name: currentUsername || '未知用户', sender_avatar: currentAvatar, type: 'reply', title: '有人回复了你的评论', content: `${currentUsername || '用户'} 回复了你的评论：${trimmed.length > 50 ? trimmed.slice(0, 50) + '...' : trimmed}`, link: `/forum/${postId}#comment-${parentId}` }, token); } await sendMentionNotifications(trimmed, `/forum/${postId}#comment-${parentId}`); submittingRef.current = false; };
 
   const handleDeletePost = async () => { if (!user) return; if (!await verifySecurityAction(user.id)) return; await supabase.from('forum_posts').delete().eq('id', postId); if (post && post.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '管理员', sender_avatar: currentAvatar, type: 'post_deleted', title: '你的帖子已被删除', content: `你的帖子《${post.title}》已被管理员删除`, link: undefined }, token); } router.push('/forum'); };
   const handleTogglePin = async () => { if (!post) return; const newPinned = !post.is_pinned; await supabase.from('forum_posts').update({ is_pinned: newPinned }).eq('id', postId); setPost(prev => prev ? { ...prev, is_pinned: newPinned } : null); };
@@ -219,12 +240,15 @@ export default function PostDetailPage() {
     return map;
   }, [post, comments]);
 
-  // Build id→avatar_url map for UserAvatar
+  // Build id→avatar_url map for UserAvatar (from comment data)
   const avatarMap = useMemo(() => {
     const map = new Map<string, string | null>();
-    allProfiles.forEach(p => map.set(p.id, p.avatar_url || null));
+    if (post?.author_id) map.set(post.author_id, null);
+    comments.forEach(c => {
+      if (c.author_id) map.set(c.author_id, c.author_avatar_url || null);
+    });
     return map;
-  }, [allProfiles]);
+  }, [post, comments]);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
