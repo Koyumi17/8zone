@@ -20,35 +20,6 @@ type Post = {
 };
 type Comment = { id: number; content: string; created_at: string; author_id: string; author_username?: string; author_avatar_url?: string | null; score?: number; user_vote?: number | null; parent_id?: number | null; };
 
-function MentionContent({ text, userMap }: { text: string; userMap: Map<string, string> }) {
-  const router = useRouter();
-  const segments = useMemo(() => {
-    const parts: { type: 'text' | 'mention'; value: string; href?: string }[] = [];
-    const regex = /@([\w一-鿿]{1,30})/g;
-    let lastIdx = 0, match: RegExpExecArray | null;
-    while ((match = regex.exec(text)) !== null) {
-      if (match.index > lastIdx) parts.push({ type: 'text', value: text.slice(lastIdx, match.index) });
-      const uid = userMap.get(match[1]);
-      parts.push({ type: 'mention', value: `@${match[1]}`, href: uid ? `/profile/${uid}` : undefined });
-      lastIdx = match.index + match[0].length;
-    }
-    if (lastIdx < text.length) parts.push({ type: 'text', value: text.slice(lastIdx) });
-    return parts;
-  }, [text, userMap]);
-
-  return (
-    <>
-      {segments.map((p, i) =>
-        p.type === 'mention' && p.href ? (
-          <span key={i} onClick={(e) => { e.stopPropagation(); router.push(p.href!); }}
-            className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70"
-            style={{ color: 'var(--color-accent)' }}>{p.value}</span>
-        ) : <span key={i}>{p.value}</span>
-      )}
-    </>
-  );
-}
-
 export default function PostDetailPage() {
   const params = useParams(); const router = useRouter();
   const [post, setPost] = useState<Post | null>(null); const [comments, setComments] = useState<Comment[]>([]);
@@ -272,6 +243,24 @@ export default function PostDetailPage() {
   const handleTogglePin = async () => { if (!post) return; const newPinned = !post.is_pinned; await supabase.from('forum_posts').update({ is_pinned: newPinned }).eq('id', postId); setPost(prev => prev ? { ...prev, is_pinned: newPinned } : null); };
   const handleDeleteComment = async (commentId: number) => { if (!user) return; if (!await verifySecurityAction(user.id)) return; const targetComment = comments.find(c => c.id === commentId); await supabase.from('post_comments').delete().eq('id', commentId); setComments(comments.filter(c => c.id !== commentId)); if (targetComment && targetComment.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: targetComment.author_id, sender_name: currentUsername || '管理员', sender_avatar: currentAvatar, type: 'comment_deleted', title: '你的评论已被删除', content: `你的评论已被管理员删除`, link: `/forum/${postId}` }, token); } };
 
+  // Inline mention renderer
+  const renderContent = (text: string) => {
+    const parts: { type: 'text' | 'mention'; value: string }[] = [];
+    const regex = /@([\w一-鿿]{1,30})/g;
+    let lastIdx = 0, match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) {
+      if (match.index > lastIdx) parts.push({ type: 'text', value: text.slice(lastIdx, match.index) });
+      parts.push({ type: 'mention', value: `@${match[1]}` });
+      lastIdx = match.index + match[0].length;
+    }
+    if (lastIdx < text.length) parts.push({ type: 'text', value: text.slice(lastIdx) });
+    return parts.map((p, i) =>
+      p.type === 'mention'
+        ? <span key={i} style={{ color: 'var(--color-accent)' }}>{p.value}</span>
+        : <span key={i}>{p.value}</span>
+    );
+  };
+
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
       <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
@@ -310,7 +299,7 @@ export default function PostDetailPage() {
           </div>
         )}
         <div className="relative">
-          <div ref={contentRef} className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}><MentionContent text={post.content} userMap={userMap} /></div>
+          <div ref={contentRef} className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}>{renderContent(post.content)}</div>
           {contentOverflows && (
             <button onClick={() => setContentExpanded(!contentExpanded)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mt-2 mb-6 sm:mb-8" style={{ color: 'var(--color-accent)' }}>
               {contentExpanded ? '收起' : '展开全文'}
@@ -350,12 +339,12 @@ export default function PostDetailPage() {
                 <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className="inline-flex items-center gap-1"><UserAvatar userId={comment.author_id} username={comment.author_username || '?'} avatarUrl={avatarMap.get(comment.author_id) ?? null} size={depth > 0 ? 16 : 20} /><span className={depth > 0 ? 'text-[14px] sm:text-[16px]' : 'text-[14px] sm:text-[20px]'} style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{comment.author_username}</span></span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(comment.created_at).toLocaleString('zh-CN')}</span></div><div className="flex items-center gap-2">{(isAdmin || currentUserId === comment.author_id) && <button onClick={() => handleDeleteComment(comment.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}{currentUserId && currentUserId !== comment.author_id && <button onClick={() => setReportTarget({ type: 'comment', id: comment.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div></div>
                 {commentOverflows.has(comment.id) && !expandedComments.has(comment.id) ? (
                   <>
-                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}><MentionContent text={comment.content} userMap={userMap} /></p>
+                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
                     <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
                   </>
                 ) : (
                   <>
-                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}><MentionContent text={comment.content} userMap={userMap} /></p>
+                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{renderContent(comment.content)}</p>
                     {commentOverflows.has(comment.id) && <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
                   </>
                 )}
