@@ -149,6 +149,14 @@ export default function PostDetailPage() {
     setCommentOverflows(ids);
   }, [comments, expandedComments]);
 
+  // Build username→id map for MentionRenderer (MUST be before conditional returns)
+  const userMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (post?.author_username && post?.author_id) map.set(post.author_username, post.author_id);
+    comments.forEach(c => { if (c.author_username && c.author_id) map.set(c.author_username, c.author_id); });
+    return map;
+  }, [post, comments]);
+
   if (loading) return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24"><div className="animate-pulse space-y-4"><div className="h-4 w-16" style={{ background: 'var(--color-hairline)' }} /><div className="p-4 sm:p-8 space-y-4" style={{ background: 'var(--color-surface)' }}><div className="h-8 w-2/3" style={{ background: 'var(--color-hairline)' }} /><div className="h-4 w-48" style={{ background: 'var(--color-canvas)' }} /><div className="space-y-2 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-3/4" style={{ background: 'var(--color-canvas)' }} /></div></div></div></div>
   );
@@ -219,13 +227,6 @@ export default function PostDetailPage() {
   const handleDeletePost = async () => { if (!user) return; if (!await verifySecurityAction(user.id)) return; await supabase.from('forum_posts').delete().eq('id', postId); if (post && post.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: post.author_id, sender_name: currentUsername || '管理员', sender_avatar: currentAvatar, type: 'post_deleted', title: '你的帖子已被删除', content: `你的帖子《${post.title}》已被管理员删除`, link: undefined }, token); } router.push('/forum'); };
   const handleTogglePin = async () => { if (!post) return; const newPinned = !post.is_pinned; await supabase.from('forum_posts').update({ is_pinned: newPinned }).eq('id', postId); setPost(prev => prev ? { ...prev, is_pinned: newPinned } : null); };
   const handleDeleteComment = async (commentId: number) => { if (!user) return; if (!await verifySecurityAction(user.id)) return; const targetComment = comments.find(c => c.id === commentId); await supabase.from('post_comments').delete().eq('id', commentId); setComments(comments.filter(c => c.id !== commentId)); if (targetComment && targetComment.author_id !== user.id) { const token = await getAccessToken(); if (token) await sendNotification({ recipient_id: targetComment.author_id, sender_name: currentUsername || '管理员', sender_avatar: currentAvatar, type: 'comment_deleted', title: '你的评论已被删除', content: `你的评论已被管理员删除`, link: `/forum/${postId}` }, token); } };
-
-  const userMap = useMemo(() => {
-    const map = new Map<string, string>();
-    if (post?.author_username && post?.author_id) map.set(post.author_username, post.author_id);
-    comments.forEach(c => { if (c.author_username && c.author_id) map.set(c.author_username, c.author_id); });
-    return map;
-  }, [post, comments]);
 
   // Inline mention renderer
   const renderContent = (text: string) => {
