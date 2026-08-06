@@ -227,9 +227,22 @@ export default function PostDetailPage() {
     return map;
   }, [post, comments]);
 
-  // Inline mention renderer (test: no regex)
+  // Inline mention renderer
   const renderContent = (text: string) => {
-    return <>{text}</>;
+    const parts: { type: 'text' | 'mention'; value: string }[] = [];
+    const regex = /@([\w一-鿿]{1,30})/g;
+    let lastIdx = 0, match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) {
+      if (match.index > lastIdx) parts.push({ type: 'text', value: text.slice(lastIdx, match.index) });
+      parts.push({ type: 'mention', value: `@${match[1]}` });
+      lastIdx = match.index + match[0].length;
+    }
+    if (lastIdx < text.length) parts.push({ type: 'text', value: text.slice(lastIdx) });
+    return parts.map((p, i) =>
+      p.type === 'mention'
+        ? <span key={i} style={{ color: 'var(--color-accent)' }}>{p.value}</span>
+        : <span key={i}>{p.value}</span>
+    );
   };
 
   return (
