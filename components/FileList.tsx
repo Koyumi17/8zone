@@ -195,7 +195,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
 
   const handleVote = async (file: FileRecord, value: 1 | -1) => {
     if (!user) { router.push('/auth'); return; }
-    if (file.uploaded_by === user.id) return; // can't vote own file
+    if (file.uploaded_by === user.id) return;
     const cv = file.user_vote;
     let nv: number | null = value;
     if (cv === value) nv = null;
@@ -203,11 +203,10 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
     setFiles(prev => prev.map(f =>
       f.id === file.id ? { ...f, score: os + ((nv || 0) - (cv || 0)), user_vote: nv } : f
     ));
-    if (nv === null) {
-      await supabase.from('download_votes').delete().eq('download_id', file.id).eq('user_id', user.id);
-    } else {
-      await supabase.from('download_votes').upsert({ download_id: file.id, user_id: user.id, vote_value: nv }, { onConflict: 'download_id, user_id' });
-    }
+    const { error } = nv === null
+      ? await supabase.from('download_votes').delete().eq('download_id', file.id).eq('user_id', user.id)
+      : await supabase.from('download_votes').upsert({ download_id: file.id, user_id: user.id, vote_value: nv }, { onConflict: 'download_id, user_id' });
+    if (error) console.error('Vote error:', error.message);
   };
 
   const handleDelete = async (file: FileRecord) => {
@@ -292,15 +291,15 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
             ) : (
               <>
                 {/* Vote buttons */}
-                <button onClick={() => handleVote(file, 1)} className="text-[16px] sm:text-[20px] px-1.5 py-0.5 transition-colors duration-200" style={{ color: file.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }} title="好评">
-                  {file.score && file.score > 0 ? `👍 ${file.score}` : '👍'}
+                <button onClick={() => handleVote(file, 1)} className="text-[16px] sm:text-[20px] px-1.5 py-0.5 transition-colors duration-200" style={{ color: file.user_vote === 1 ? 'var(--color-accent)' : 'var(--color-muted)' }}>
+                  好评{(file.score && file.score > 0) ? ` ${file.score}` : ''}
                 </button>
-                <button onClick={() => handleVote(file, -1)} className="text-[16px] sm:text-[20px] px-1.5 py-0.5 transition-colors duration-200" style={{ color: file.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }} title="差评">
-                  👎
+                <button onClick={() => handleVote(file, -1)} className="text-[16px] sm:text-[20px] px-1.5 py-0.5 transition-colors duration-200" style={{ color: file.user_vote === -1 ? 'var(--color-error)' : 'var(--color-muted)' }}>
+                  差评{(file.score && file.score < 0) ? ` ${Math.abs(file.score)}` : ''}
                 </button>
                 {/* Download count */}
-                <span className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }} title="非作者下载次数">
-                  ⬇ {(file.download_count || 0)}
+                <span className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }} title="下载次数">
+                  下载 {(file.download_count || 0)}
                 </span>
                 <button onClick={() => setPreviewFile(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}>预览</button>
                 <button onClick={() => handleDownload(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>下载</button>
