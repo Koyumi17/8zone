@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createClient } from '@/lib/supabase';
-import { searchMentions } from '@/lib/mentions';
 
 type MentionUser = {
   id: string;
@@ -46,12 +45,12 @@ export default function MentionTextarea({
   const [suggestions, setSuggestions] = useState<MentionUser[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [allUsers, setAllUsers] = useState<MentionUser[]>([]);
-  const supabaseRef = useRef(createClient());
+  const [supabaseClient] = useState(() => createClient());
 
   // Fetch user list once on mount
   useEffect(() => {
     const fetchUsers = async () => {
-      const { data } = await supabaseRef.current
+      const { data } = await supabaseClient
         .from('profiles')
         .select('id, username, student_id')
         .order('username');
