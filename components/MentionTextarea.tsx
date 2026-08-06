@@ -94,26 +94,12 @@ export default function MentionTextarea({
     onKeyDown?.(e);
   };
 
-  const handleBlur = () => { setTimeout(closeMention, 150); };
-
   return (
     <div className="relative">
       <textarea ref={textareaRef} value={value} onChange={handleChange}
-        onKeyDown={handleKeyDown} onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
         placeholder={placeholder} rows={rows} maxLength={maxLength}
         required={required} disabled={disabled} className={className} style={style} />
-      {suggestions.length > 0 && (
-        <div className="absolute left-0 right-0 z-50 rounded-lg shadow-lg border py-1 max-h-48 overflow-y-auto"
-          style={{ background: 'var(--color-canvas)', borderColor: 'var(--color-hairline)', bottom: '100%', marginBottom: '4px' }}>
-          {suggestions.map((u, i) => (
-            <button key={u.id} type="button" onMouseDown={(e) => { e.preventDefault(); insertMention(u); }}
-              className="w-full text-left px-3 py-2 text-[16px] sm:text-[20px] transition-colors duration-100"
-              style={{ background: i === selectedIdx ? 'var(--color-surface)' : 'transparent', color: 'var(--color-ink)' }}>
-              @{u.username}{u.student_id && <span className="ml-1" style={{ color: 'var(--color-muted)' }}>({u.student_id})</span>}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
