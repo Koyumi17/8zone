@@ -227,24 +227,21 @@ export default function PostDetailPage() {
     return map;
   }, [post, comments]);
 
-  // Inline mention renderer
+  // Inline mention renderer (test: text only, no click handlers)
   const renderContent = (text: string) => {
-    const parts: { type: 'text' | 'mention'; value: string; href?: string }[] = [];
+    const parts: { type: 'text' | 'mention'; value: string }[] = [];
     const regex = /@([\w一-鿿]{1,30})/g;
     let lastIdx = 0, match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {
       if (match.index > lastIdx) parts.push({ type: 'text', value: text.slice(lastIdx, match.index) });
-      const uid = userMap.get(match[1]);
-      parts.push({ type: 'mention', value: `@${match[1]}`, href: uid ? `/profile/${uid}` : undefined });
+      parts.push({ type: 'mention', value: `@${match[1]}` });
       lastIdx = match.index + match[0].length;
     }
     if (lastIdx < text.length) parts.push({ type: 'text', value: text.slice(lastIdx) });
     return parts.map((p, i) =>
-      p.type === 'mention' && p.href ? (
-        <span key={i} onClick={(e) => { e.stopPropagation(); router.push(p.href!); }}
-          className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70"
-          style={{ color: 'var(--color-accent)' }}>{p.value}</span>
-      ) : <span key={i}>{p.value}</span>
+      p.type === 'mention'
+        ? <span key={i} style={{ color: 'var(--color-accent)' }}>{p.value}</span>
+        : <span key={i}>{p.value}</span>
     );
   };
 
