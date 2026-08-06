@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { createClient } from '@/lib/supabase';
 
 type Props = {
   value: string;
@@ -29,6 +30,14 @@ export default function MentionTextarea({
   disabled,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [client] = useState(() => createClient());
+
+  useEffect(() => {
+    client.from('profiles').select('id, username').order('username').then(({ data }) => {
+      // Just test fetch — don't use data
+      if (data) console.log('MentionTextarea: fetched', data.length, 'users');
+    });
+  }, [client]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     onKeyDown?.(e);
