@@ -5,17 +5,14 @@ import { useMemo } from 'react';
 
 type Props = {
   text: string;
-  /** Map of username → user ID for resolving links */
   userMap?: Map<string, string>;
-  className?: string;
-  style?: React.CSSProperties;
 };
 
 /**
  * Renders text with @username as clickable profile links.
- * Use with whitespace-pre-wrap + break-words for post/comment content.
+ * Uses inline <span> to avoid button-in-paragraph hydration issues.
  */
-export default function MentionRenderer({ text, userMap, className, style }: Props) {
+export default function MentionRenderer({ text, userMap }: Props) {
   const router = useRouter();
 
   const segments = useMemo(() => {
@@ -41,50 +38,28 @@ export default function MentionRenderer({ text, userMap, className, style }: Pro
     return parts;
   }, [text, userMap]);
 
-  if (!className && !style) {
-    return (
-      <span style={style} className={className}>
-        {segments.map((seg, i) =>
-          seg.type === 'mention' && seg.userId ? (
-            <button
-              key={i}
-              onClick={(e) => {
-                e.stopPropagation();
-                router.push(`/profile/${seg.userId}`);
-              }}
-              className="font-medium transition-colors duration-200 hover:opacity-70"
-              style={{ color: 'var(--color-accent)' }}
-            >
-              {seg.value}
-            </button>
-          ) : (
-            <span key={i}>{seg.value}</span>
-          ),
-        )}
-      </span>
-    );
-  }
-
-  // When className/style is provided, render as a paragraph-friendly block
   return (
-    <p className={className} style={style}>
+    <>
       {segments.map((seg, i) =>
         seg.type === 'mention' && seg.userId ? (
-          <button
+          <span
             key={i}
             onClick={(e) => {
               e.stopPropagation();
               router.push(`/profile/${seg.userId}`);
             }}
-            className="font-medium transition-colors duration-200 hover:opacity-70"
+            className="font-medium cursor-pointer transition-colors duration-200 hover:opacity-70"
             style={{ color: 'var(--color-accent)' }}
+            role="link"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/profile/${seg.userId}`); }}
           >
             {seg.value}
-          </button>
+          </span>
         ) : (
           <span key={i}>{seg.value}</span>
         ),
       )}
-    </p>
+    </>
   );
 }
