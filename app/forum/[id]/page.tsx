@@ -7,10 +7,7 @@ import { createClient } from '@/lib/supabase';
 import { sendNotification } from '@/lib/notifications';
 import { verifySecurityAction } from '@/lib/verifySecurity';
 import { useAuth } from '@/lib/AuthContext';
-import MentionTextarea from '@/components/MentionTextarea';
-import MentionRenderer from '@/components/MentionRenderer';
 import { extractMentions } from '@/lib/mentions';
-import UserAvatar from '@/components/UserAvatar';
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
 type Post = {
@@ -288,7 +285,7 @@ export default function PostDetailPage() {
           </div>
         )}
         <div className="relative">
-          <div ref={contentRef} className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}><MentionRenderer text={post.content} userMap={userMap} /></div>
+          <div ref={contentRef} className={`font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 ${contentExpanded ? '' : 'line-clamp-5'}`} style={{ color: 'var(--color-ink)' }}>{post.content}</div>
           {contentOverflows && (
             <button onClick={() => setContentExpanded(!contentExpanded)} className="text-[14px] sm:text-[20px] font-medium transition-colors duration-200 hover:opacity-70 mt-2 mb-6 sm:mb-8" style={{ color: 'var(--color-accent)' }}>
               {contentExpanded ? '收起' : '展开全文'}
@@ -307,7 +304,7 @@ export default function PostDetailPage() {
         <h2 className="font-[family-name:var(--font-heading)] text-[18px] sm:text-[20px] font-medium mb-4 sm:mb-6" style={{ color: 'var(--color-ink)' }}>评论 ({comments.length})</h2>
         {currentUserId ? (
           <form onSubmit={handleSubmitComment} className="mb-6 sm:mb-8">
-            <MentionTextarea value={newComment} onChange={setNewComment} onKeyDown={(e) => { if (e.key === 'Enter') { if (e.altKey) { e.preventDefault(); const t = e.currentTarget as HTMLTextAreaElement; const s = t.selectionStart; setNewComment((v: string) => v.slice(0, s) + '\n' + v.slice(t.selectionEnd)); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (!isTouch) { e.preventDefault(); handleSubmitComment(); } } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder={isTouch ? "写下你的评论...（@用户名 提及）" : "写下你的评论...（Enter 发送 · @提及 · Alt+Enter 换行）"} rows={3} maxLength={2000} required />
+            <textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { if (e.altKey) { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; setNewComment(v => v.slice(0, s) + '\n' + v.slice(t.selectionEnd)); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (!isTouch) { e.preventDefault(); handleSubmitComment(); } } }} className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-[16px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder={isTouch ? "写下你的评论..." : "写下你的评论...（Enter 发送 · Alt+Enter 换行）"} rows={3} maxLength={2000} required />
             <div className="flex justify-between items-center mb-2">
               <span className="text-[14px] sm:text-[20px]" style={{ color: newComment.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{newComment.length}/2000</span>
               <button type="submit" disabled={submitting || newComment.length > 2000} className="inline-flex items-center justify-center h-8 sm:h-10 px-4 sm:px-5 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{submitting ? '发表中...' : '发表评论'}</button>
@@ -325,15 +322,15 @@ export default function PostDetailPage() {
             const showKids = depth === 0 ? !expandedParents.has(comment.id) : expandedParents.has(comment.id);
             return (
               <div key={comment.id} className={depth === 0 ? 'pb-4 sm:pb-5' : 'ml-4 sm:ml-6 pl-3 sm:pl-4 py-2 mb-2'} style={depth === 0 ? { borderBottom: '1px solid var(--color-hairline)' } : { borderLeft: '2px solid var(--color-hairline)' }}>
-                <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className="inline-flex items-center gap-1"><UserAvatar userId={comment.author_id} username={comment.author_username || '?'} avatarUrl={avatarMap.get(comment.author_id) ?? null} size={depth > 0 ? 16 : 20} /><span className={depth > 0 ? 'text-[14px] sm:text-[16px]' : 'text-[14px] sm:text-[20px]'} style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{comment.author_username}</span></span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(comment.created_at).toLocaleString('zh-CN')}</span></div><div className="flex items-center gap-2">{(isAdmin || currentUserId === comment.author_id) && <button onClick={() => handleDeleteComment(comment.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}{currentUserId && currentUserId !== comment.author_id && <button onClick={() => setReportTarget({ type: 'comment', id: comment.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div></div>
+                <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2"><span className={depth > 0 ? 'text-[14px] sm:text-[16px]' : 'text-[14px] sm:text-[20px]'} style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{comment.author_username}</span><span className="text-[12px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>{new Date(comment.created_at).toLocaleString('zh-CN')}</span></div><div className="flex items-center gap-2">{(isAdmin || currentUserId === comment.author_id) && <button onClick={() => handleDeleteComment(comment.id)} className="text-[14px] sm:text-[20px] text-red-500 hover:text-red-600 transition-colors duration-200">删除</button>}{currentUserId && currentUserId !== comment.author_id && <button onClick={() => setReportTarget({ type: 'comment', id: comment.id })} className="text-[14px] sm:text-[20px] transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>举报</button>}</div></div>
                 {commentOverflows.has(comment.id) && !expandedComments.has(comment.id) ? (
                   <>
-                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}><MentionRenderer text={comment.content} userMap={userMap} /></p>
+                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1 line-clamp-3" style={{ color: 'var(--color-body)' }}>{comment.content}</p>
                     <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>展开全文</button>
                   </>
                 ) : (
                   <>
-                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}><MentionRenderer text={comment.content} userMap={userMap} /></p>
+                    <p ref={(el) => { if (el) commentRefs.current.set(comment.id, el); else commentRefs.current.delete(comment.id); }} className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] leading-relaxed whitespace-pre-wrap break-words mb-1" style={{ color: 'var(--color-body)' }}>{comment.content}</p>
                     {commentOverflows.has(comment.id) && <button onClick={() => toggleComment(comment.id)} className="text-[14px] sm:text-[20px] mb-2 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>收起</button>}
                   </>
                 )}
@@ -351,7 +348,7 @@ export default function PostDetailPage() {
                 )}
                 {replyTo === comment.id && (
                   <div className="mt-2">
-                    <MentionTextarea value={replyContent} onChange={setReplyContent} onKeyDown={(e) => { if (e.key === 'Enter') { if (e.altKey) { e.preventDefault(); const t = e.currentTarget as HTMLTextAreaElement; const s = t.selectionStart; setReplyContent((v: string) => v.slice(0, s) + '\n' + v.slice(t.selectionEnd)); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (!isTouch) { e.preventDefault(); handleSubmitReply(comment.id); } } }} className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-[14px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder={isTouch ? "写下你的回复...（@用户名 提及）" : "写下你的回复...（Enter 发送 · @提及 · Alt+Enter 换行）"} rows={2} maxLength={2000} />
+                    <textarea value={replyContent} onChange={(e) => setReplyContent(e.target.value)} className="w-full px-2 sm:px-3 py-1.5 sm:py-2 text-[14px] sm:text-[20px] resize-none transition-all duration-200 mb-1" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} placeholder={isTouch ? "写下你的回复..." : "写下你的回复...（Enter 发送 · Alt+Enter 换行）"} rows={2} maxLength={2000} onKeyDown={(e) => { if (e.key === 'Enter') { if (e.altKey) { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; setReplyContent(v => v.slice(0, s) + '\n' + v.slice(t.selectionEnd)); setTimeout(() => { t.selectionStart = t.selectionEnd = s + 1; }, 0); } else if (!isTouch) { e.preventDefault(); handleSubmitReply(comment.id); } } }} />
                     <div className="flex items-center gap-2">
                       <span className="text-[14px] sm:text-[20px]" style={{ color: replyContent.length > 1800 ? 'var(--color-error)' : 'var(--color-muted)' }}>{replyContent.length}/2000</span>
                       <button onClick={() => handleSubmitReply(comment.id)} disabled={!replyContent.trim()} className="px-3 py-1 text-[14px] sm:text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>回复</button>
