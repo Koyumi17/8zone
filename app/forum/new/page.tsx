@@ -171,13 +171,21 @@ export default function NewPostPage() {
     setVisibleTo(prev => prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]);
   };
 
+  // Filter reviewers: if visibleTo contains only admins/mods, limit to those
+  const visibleReviewers = visibleTo.length > 0 && visibleTo.every(id => reviewers.some(r => r.id === id))
+    ? reviewers.filter(r => visibleTo.includes(r.id))
+    : reviewers;
+
   useEffect(() => {
-    if (visibleTo.length === 1) {
-      setReviewerId(visibleTo[0]);
+    if (visibleReviewers.length === 1) {
+      setReviewerId(visibleReviewers[0].id);
+    } else if (visibleTo.length > 0 && visibleReviewers.length > 0) {
+      // Keep current selection if still valid, otherwise clear
+      if (!visibleReviewers.some(r => r.id === reviewerId)) setReviewerId('');
     } else {
       setReviewerId('');
     }
-  }, [visibleTo]);
+  }, [visibleTo, visibleReviewers]);
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
@@ -275,17 +283,17 @@ export default function NewPostPage() {
         {/* 审核员 */}
         <div className="p-3 sm:p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
           <label className="block text-[16px] sm:text-[20px] font-medium mb-2" style={{ color: 'var(--color-ink)' }}>审核员</label>
-          {visibleTo.length === 1 ? (
+          {visibleReviewers.length === 1 ? (
             <>
               <p className="text-[16px] sm:text-[20px] font-medium" style={{ color: 'var(--color-accent)' }}>
-                {allUsers.find(u => u.id === visibleTo[0])?.username || '指定用户'}
+                {visibleReviewers[0].username}
               </p>
               <p className="text-[14px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>指定可见范围仅一人时，自动由其审核</p>
             </>
           ) : (
             <select value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} className="w-full px-3 sm:px-4 py-2 text-[16px] sm:text-[20px]" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}>
               <option value="">不指定（所有审核员可见）</option>
-              {reviewers.map(r => <option key={r.id} value={r.id}>{r.username}</option>)}
+              {visibleReviewers.map(r => <option key={r.id} value={r.id}>{r.username}</option>)}
             </select>
           )}
         </div>
