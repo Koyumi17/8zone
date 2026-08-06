@@ -28,8 +28,8 @@ export default function EditPostPage() {
   const [privacyType, setPrivacyType] = useState('public');
   const [accessKey, setAccessKey] = useState(''); const [visibleTo, setVisibleTo] = useState<string[]>([]);
   const [reviewerId, setReviewerId] = useState('');
-  const [reviewers, setReviewers] = useState<{ id: string; username: string; student_id: string | null }[]>([]);
-  const [allUsers, setAllUsers] = useState<{ id: string; username: string; student_id: string | null }[]>([]);
+  const [reviewers, setReviewers] = useState<{ id: string; username: string }[]>([]);
+  const [allUsers, setAllUsers] = useState<{ id: string; username: string }[]>([]);
   const [tags, setTags] = useState<Tag[]>([]); const [selectedTags, setSelectedTags] = useState<number[]>([]);
   const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
   const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null);
@@ -72,8 +72,8 @@ export default function EditPostPage() {
     const fetchAll = async () => {
       const [postRes, profilesRes, revsRes, tagsRes, boardsRes] = await Promise.all([
         supabase.from('forum_posts').select('*').eq('id', postId).single(),
-        supabase.from('profiles').select('id, username, student_id').order('username'),
-        supabase.from('profiles').select('id, username, student_id').in('role', ['admin', 'moderator']),
+        supabase.from('profiles').select('id, username').order('username'),
+        supabase.from('profiles').select('id, username').in('role', ['admin', 'moderator']),
         supabase.from('tags').select('*').order('name'),
         supabase.from('forum_boards').select('id, name, slug').order('display_order'),
       ]);
@@ -226,7 +226,7 @@ export default function EditPostPage() {
               <div className="max-h-48 overflow-y-auto space-y-1 p-2" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
                 {allUsers.filter(u => u.id !== user?.id).map(u => (
                   <label key={u.id} className="flex items-center gap-2 py-1 px-2 cursor-pointer text-[16px] sm:text-[20px]" style={{ color: 'var(--color-ink)' }}>
-                    <input type="checkbox" checked={visibleTo.includes(u.id)} onChange={() => toggleUser(u.id)} className="w-4 h-4" />{u.username}{u.student_id && <span style={{ color: 'var(--color-muted)' }}>({u.student_id})</span>}
+                    <input type="checkbox" checked={visibleTo.includes(u.id)} onChange={() => toggleUser(u.id)} className="w-4 h-4" />{u.username}
                   </label>
                 ))}
               </div>
