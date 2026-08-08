@@ -4,3 +4,7 @@ node_modules/
 tsconfig.tsbuildinfo
 
 .vercel
+
+# Claude Code (AI assistant tooling, not project code)
+CLAUDE.md
+.claude/
