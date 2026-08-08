@@ -1,6 +1,7 @@
 # CLAUDE.md
 
 Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+this file and the all project was made by ai --ds-v4 pro and claude code
 
 **Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
 
