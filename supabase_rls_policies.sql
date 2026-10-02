@@ -1,5 +1,5 @@
 -- ============================================================
--- RLS 策略 — 南华初级三年第八联邦 (class-site)
+-- RLS 策略 — 南华初级三年第八联邦 (8zone)
 -- Supabase SQL Editor:
 --   https://supabase.com/dashboard/project/eogtrhxzulronvldofon/sql/new
 -- ============================================================
