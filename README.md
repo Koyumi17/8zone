@@ -54,7 +54,7 @@
 
 ```bash
 # 1. 克隆仓库
-git clone git@github.com:Karos03/8zone.git
+git clone git@github.com:karoskino/8zone.git
 cd 8zone
 
 # 2. 安装依赖
