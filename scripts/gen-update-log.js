@@ -215,7 +215,7 @@ const doc = new Document({
           rows: [
             new TableRow({ children: [cell("提交", { width: 2000, shading: SURFACE, bold: true, size: 18 }), cell("3f75497d", { width: 7026, size: 18 })] }),
             new TableRow({ children: [cell("分支", { width: 2000, shading: SURFACE, bold: true, size: 18 }), cell("main", { width: 7026, size: 18 })] }),
-            new TableRow({ children: [cell("仓库", { width: 2000, shading: SURFACE, bold: true, size: 18 }), cell("github.com/karoskino/8zone", { width: 7026, size: 18 })] }),
+            new TableRow({ children: [cell("仓库", { width: 2000, shading: SURFACE, bold: true, size: 18 }), cell("github.com/Karos7117/8zone", { width: 7026, size: 18 })] }),
             new TableRow({ children: [cell("变更文件", { width: 2000, shading: SURFACE, bold: true, size: 18 }), cell("17 个 (+751 / -89 行)", { width: 7026, size: 18 })] }),
             new TableRow({ children: [cell("新增文件", { width: 2000, shading: SURFACE, bold: true, size: 18 }), cell("4 个 (MentionRenderer, MentionTextarea, UserAvatar, lib/mentions)", { width: 7026, size: 18 })] }),
           ],
