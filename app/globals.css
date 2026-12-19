@@ -919,7 +919,6 @@ main {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  text-transform: lowercase;
   opacity: 0;
   transform: translateX(-0.35em);
   transition: opacity 420ms ease, transform var(--cp-duration) var(--cp-ease);

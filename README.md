@@ -5,7 +5,7 @@
 
 8zone 把讨论、文件分享、作品和站点公告放进同一个地方：在论坛里写帖子，在下载中心交换文件，用个人主页整理作品，通过站内消息保持联系。
 
-当前版本：**v1.0.0**
+当前版本：**v1.0.1**
 
 ## 功能
 
@@ -58,9 +58,9 @@ npm run dev
 |------|------|------|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 项目 URL | 必填 |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase 公开 key（anon / publishable） | 必填 |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase 服务端 key，只应放在服务端环境 | 生产必填 |
-| `SERVER_SECRET` | 服务端密钥 | 生产必填 |
-| `SECURITY_SALT` | 安全密码盐值 | 生产必填 |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase 服务端 key，只应放在服务端环境，不能用公开的 anon key 代替 | 必填 |
+| `SERVER_SECRET` | 服务端密钥（缺失时登录/鉴权会拒绝工作，不再使用默认值） | 必填 |
+| `SECURITY_SALT` | 安全密码盐值（缺失时安全密码校验会拒绝工作，不再使用默认值） | 必填 |
 | `DEV_MODE` | `true` 时跳过登录鉴权，仅用于本地 UI 调试 | 本地可选 |
 
 `.env.local` 已被忽略，不要把它提交进仓库。生产环境不要把 `DEV_MODE` 设为 `true`。

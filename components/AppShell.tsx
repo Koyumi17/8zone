@@ -101,7 +101,7 @@ function HomepageMark() {
         8
       </span>
       <span className="home-cp-zone" aria-hidden="true">
-        <span className="home-cp-zone-inner">zone</span>
+        <span className="home-cp-zone-inner">ZONE</span>
       </span>
       <span className="home-cp-word home-cp-word--creative" aria-hidden="true">
         <span className="home-cp-stem">C</span>
