@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { useToast } from '@/components/ToastProvider';
 
 // --- Types ---
@@ -37,27 +38,31 @@ export default function PenaltiesPage() {
   const [blForm, setBLForm] = useState({ ip: '', reason: '', punishment_type: 'permanent_ban', punishment_result: '', admin_admonition: '' });
 
   const router = useRouter(); const supabase = createClient();
-  const { user, profile } = useAuth(); const { webmasterUsername } = useSiteConfig();
+  const { user, profile, loading: authLoading } = useAuth(); const { webmasterUsername } = useSiteConfig();
   const isAdmin = profile?.role === 'admin';
   const isWebmaster = isAdmin && profile?.username === webmasterUsername;
   const { toast } = useToast();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) { router.push('/auth'); return; }
     if (!isAdmin) { router.push('/'); return; }
     fetchAll();
-  }, [user, profile]);
+  }, [user, profile, authLoading]);
 
   const fetchAll = async () => {
-    const [pRes, bRes, uRes] = await Promise.all([
-      supabase.from('dungeon_punishments').select('*').order('created_at', { ascending: false }),
-      supabase.from('ip_blacklist').select('*').order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id, username').order('username'),
-    ]);
-    setPunishments(pRes.data || []);
-    setBlacklist(bRes.data || []);
-    setAllUsers(uRes.data || []);
-    setLoading(false);
+    try {
+      const res = await fetchForViewer('/api/admin/penalties');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setPunishments(data.punishments || []);
+      setBlacklist(data.blacklist || []);
+      setAllUsers(data.allUsers || []);
+    } catch (error) {
+      console.error('加载处罚数据失败:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   // --- Dungeon actions ---

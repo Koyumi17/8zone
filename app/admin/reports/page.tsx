@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { useToast } from '@/components/ToastProvider';
 import { useConfirmModal } from '@/components/ConfirmModal';
 import { sendNotification } from '@/lib/notifications';
@@ -19,60 +20,29 @@ export default function AdminReportsPage() {
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter(); const supabase = createClient();
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
   const { toast } = useToast();
   const { prompt } = useConfirmModal();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) { router.push('/auth'); return; }
     if (!isReviewer) { router.push('/'); return; }
     fetchReports();
-  }, [user, profile]);
+  }, [user, profile, authLoading]);
 
   const fetchReports = async () => {
-    const { data } = await supabase.from('reports').select('*').order('created_at', { ascending: false });
-    const reps = data || [];
-    if (reps.length > 0) {
-      const allUserIds = new Set<string>();
-      reps.forEach(r => { allUserIds.add(r.reporter_id); if (r.target_type === 'user') allUserIds.add(r.target_id); });
-      // 获取帖子/评论的作者
-      const postIds = reps.filter(r => r.target_type === 'post').map(r => r.target_id);
-      const commentIds = reps.filter(r => r.target_type === 'comment').map(r => r.target_id);
-      if (postIds.length > 0) {
-        const { data: posts } = await supabase.from('forum_posts').select('id, author_id').in('id', postIds);
-        posts?.forEach(p => allUserIds.add(p.author_id));
-      }
-      if (commentIds.length > 0) {
-        const { data: comments } = await supabase.from('post_comments').select('id, author_id').in('id', commentIds);
-        comments?.forEach(c => allUserIds.add(c.author_id));
-      }
-      const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', [...allUserIds]);
-      const um = new Map(); profiles?.forEach((p: any) => um.set(p.id, p.username));
-
-      // 构建 target_link
-      const postAuthorMap = new Map<string, string>(); // postId → authorId
-      const commentAuthorMap = new Map<string, string>(); // commentId → authorId
-      if (postIds.length > 0) {
-        const { data: posts } = await supabase.from('forum_posts').select('id, author_id').in('id', postIds);
-        posts?.forEach(p => postAuthorMap.set(String(p.id), p.author_id));
-      }
-      if (commentIds.length > 0) {
-        const { data: comments } = await supabase.from('post_comments').select('id, author_id').in('id', commentIds);
-        comments?.forEach(c => commentAuthorMap.set(String(c.id), c.author_id));
-      }
-
-      setReports(reps.map(r => {
-        let targetUsername = '';
-        let targetLink = '';
-        let targetOwnerId = '';
-        if (r.target_type === 'user') { targetUsername = um.get(r.target_id) || '未知'; targetLink = `/profile/${r.target_id}`; targetOwnerId = r.target_id; }
-        else if (r.target_type === 'post') { const aid = postAuthorMap.get(r.target_id) || ''; targetUsername = aid ? (um.get(aid) || '未知') + ' 的帖子' : '帖子'; targetLink = `/forum/${r.target_id}`; targetOwnerId = aid; }
-        else if (r.target_type === 'comment') { const aid = commentAuthorMap.get(r.target_id) || ''; targetUsername = aid ? (um.get(aid) || '未知') + ' 的评论' : '评论'; targetLink = `/forum/${r.target_id.split('-')[0] || ''}`; targetOwnerId = aid; }
-        return { ...r, reporter_username: um.get(r.reporter_id) || '未知', target_username: targetUsername, target_link: targetLink, target_owner_id: targetOwnerId };
-      }));
-    } else setReports([]);
-    setLoading(false);
+    try {
+      const res = await fetchForViewer('/api/admin/reports');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setReports(data.reports || []);
+    } catch (error) {
+      console.error('加载举报失败:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleResolve = async (report: Report) => {

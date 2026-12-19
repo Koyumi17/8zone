@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { useToast } from '@/components/ToastProvider';
 
 type Announcement = {
@@ -26,20 +27,28 @@ export default function AdminAnnouncementsPage() {
 
   const router = useRouter();
   const supabase = createClient();
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const { toast } = useToast();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) { router.push('/auth'); return; }
     if (!isAdmin) { router.push('/'); return; }
     fetchAnnouncements();
-  }, [user, profile]);
+  }, [user, profile, authLoading]);
 
   const fetchAnnouncements = async () => {
-    const { data } = await supabase.from('site_announcements').select('*').order('created_at', { ascending: false });
-    setAnnouncements(data || []);
-    setLoading(false);
+    try {
+      const res = await fetchForViewer('/api/admin/announcements');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setAnnouncements(data.announcements || []);
+    } catch (error) {
+      console.error('加载公告失败:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

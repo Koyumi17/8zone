@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { sendNotification } from '@/lib/notifications';
 import { useDraft, type DraftData } from '@/lib/useDraft';
 import MentionTextarea from '@/components/MentionTextarea';
@@ -19,7 +20,7 @@ type Tag = { id: number; name: string; is_admin_only: boolean };
 
 export default function EditPostPage() {
   const params = useParams(); const router = useRouter(); const supabase = createClient();
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const { webmasterUsername } = useSiteConfig();
   const isWebmaster = profile?.role === 'admin' && profile?.username === webmasterUsername;
   const isAdmin = profile?.role === 'admin';
@@ -69,34 +70,40 @@ export default function EditPostPage() {
   // --- End draft ---
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) { router.push('/auth'); return; }
+    let cancelled = false;
     const fetchAll = async () => {
-      const [postRes, profilesRes, revsRes, tagsRes, boardsRes] = await Promise.all([
-        supabase.from('forum_posts').select('*').eq('id', postId).single(),
-        supabase.from('profiles').select('id, username').order('username'),
-        supabase.from('profiles').select('id, username').in('role', ['admin', 'moderator']),
-        supabase.from('tags').select('*').order('name'),
-        supabase.from('forum_boards').select('id, name, slug').order('display_order'),
-      ]);
-      const { data, error } = postRes;
-      if (error || !data) { alert('帖子不存在'); router.push('/profile/works'); return; }
-      if (data.author_id !== user?.id) { alert('无权编辑此帖子'); router.push('/profile/works'); return; }
-      setTitle(data.title); setContent(data.content);
-      setPrivacyType(data.privacy_type || 'public'); setAccessKey(data.access_key || '');
-      setVisibleTo(data.visible_to || []); setReviewerId(data.reviewer_id || '');
-      setSelectedBoardId(data.board_id || null);
-      setAllUsers(profilesRes.data || []);
-      const revs = revsRes.data || [];
-      const isWM = profile?.role === 'admin' && profile?.username === webmasterUsername;
-      setReviewers(isWM ? revs : revs.filter(r => r.id !== user?.id));
-      setTags(tagsRes.data || []);
-      setBoards(boardsRes.data || []);
-
-      const { data: pt } = await supabase.from('post_tags').select('tag_id').eq('post_id', postId);
-      setSelectedTags((pt || []).map(r => r.tag_id));
-      setLoading(false);
+      try {
+        const res = await fetchForViewer(`/api/forum/edit/${encodeURIComponent(postId)}`);
+        if (res.status === 404) { alert('帖子不存在'); router.push('/profile/works'); return; }
+        if (res.status === 403) { alert('无权编辑此帖子'); router.push('/profile/works'); return; }
+        if (res.status === 401) { router.push('/auth'); return; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (cancelled) return;
+        setTitle(data.post.title); setContent(data.post.content);
+        setPrivacyType(data.post.privacy_type || 'public'); setAccessKey(data.post.access_key || '');
+        setVisibleTo(data.post.visible_to || []); setReviewerId(data.post.reviewer_id || '');
+        setSelectedBoardId(data.post.board_id || null);
+        setAllUsers(data.allUsers || []);
+        const revs = data.reviewers || [];
+        const isWM = profile?.role === 'admin' && profile?.username === webmasterUsername;
+        setReviewers(isWM ? revs : revs.filter((r: { id: string }) => r.id !== user.id));
+        setTags(data.tags || []);
+        setBoards(data.boards || []);
+        setSelectedTags(data.selectedTags || []);
+      } catch (error) {
+        console.error('加载帖子编辑数据失败:', error);
+        alert('加载失败，请稍后重试');
+        router.push('/profile/works');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
     fetchAll();
-  }, [postId, supabase, router, user, profile, webmasterUsername]);
+    return () => { cancelled = true; };
+  }, [postId, router, user, profile, webmasterUsername, authLoading]);
 
   const handleSave = async () => {
     if (savingRef.current) return;

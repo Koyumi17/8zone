@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase';
 import { sendNotification } from '@/lib/notifications';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 type PendingPost = { id: number; title: string; content: string; created_at: string; author_id: string; author_username?: string; reviewer_id?: string; reviewer_username?: string; privacy_type?: string; access_key?: string; board_id?: number | null; board_name?: string; tags?: { id: number; name: string; is_admin_only: boolean }[]; };
 type TagRequest = { id: number; name: string; requested_by: string; requester_username?: string; status: string; created_at: string };
@@ -16,7 +17,7 @@ export default function ReviewPage() {
   const [overflowIds, setOverflowIds] = useState<Set<number>>(new Set());
   const contentRefs = useRef<Map<number, HTMLParagraphElement>>(new Map());
   const toggleExpand = (id: number) => setExpandedIds(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
-  const { user, profile } = useAuth(); const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
+  const { user, profile, loading: authLoading } = useAuth(); const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
   const isAdmin = profile?.role === 'admin';
   const { webmasterUsername } = useSiteConfig(); const isWebmaster = profile?.role === 'admin' && profile?.username === webmasterUsername;
   const [reviewType, setReviewType] = useState<'posts' | 'tags'>('posts');
@@ -27,7 +28,26 @@ export default function ReviewPage() {
   const [keyErrors, setKeyErrors] = useState<Record<number, string>>({});
   const router = useRouter(); const supabase = createClient();
 
-  useEffect(() => { const cr = async () => { if (!user) { router.push('/auth'); return; } if (!profile || (profile.role !== 'admin' && profile.role !== 'moderator')) { router.push('/'); return; } const { data, error } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, reviewer_id, privacy_type, access_key, board_id').eq('status', 'pending').order('created_at', { ascending: false }); if (error) { console.error('获取待审核帖子失败:', error.message); return; } const allData = data || []; const filtered = allData.filter(p => { if (!p.reviewer_id) return true; if (p.reviewer_id === user.id) return true; return false; }); const allUserIds = [...new Set([...filtered.map(p => p.author_id), ...filtered.map(p => p.reviewer_id).filter(Boolean)])]; const [profilesRes, boardsRes, tagsRes] = await Promise.all([ allUserIds.length > 0 ? supabase.from('profiles').select('id, username').in('id', allUserIds as string[]) : Promise.resolve({ data: [] }), supabase.from('forum_boards').select('id, name, slug'), supabase.from('post_tags').select('post_id, tag_id, tags!inner(id, name, is_admin_only)').in('post_id', filtered.map(p => p.id)), ]); const usernameMap = new Map<string, string>(); profilesRes.data?.forEach((p: { id: string; username: string }) => usernameMap.set(p.id, p.username)); const boardMap = new Map<number, string>(); boardsRes.data?.forEach((b: { id: number; name: string }) => boardMap.set(b.id, b.name)); const tagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>(); tagsRes.data?.forEach((r: any) => { if (!tagMap.has(r.post_id)) tagMap.set(r.post_id, []); tagMap.get(r.post_id)!.push(r.tags); }); setPosts(filtered.map(p => ({ ...p, author_username: usernameMap.get(p.author_id) || '未知用户', reviewer_username: p.reviewer_id ? (usernameMap.get(p.reviewer_id) || '未知') : undefined, board_name: p.board_id ? boardMap.get(p.board_id) : undefined, tags: tagMap.get(p.id) || [], }))); setLoading(false); }; cr(); }, [supabase, router, user, profile, webmasterUsername]);
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) { router.push('/auth'); return; }
+    if (!profile || (profile.role !== 'admin' && profile.role !== 'moderator')) { router.push('/'); return; }
+    let cancelled = false;
+    const cr = async () => {
+      try {
+        const res = await fetchForViewer('/api/admin/review');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!cancelled) setPosts(data.posts || []);
+      } catch (error) {
+        console.error('获取待审核帖子失败:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    cr();
+    return () => { cancelled = true; };
+  }, [router, user, profile, authLoading]);
 
   const canReview = (post: PendingPost) => {
     if (!profile) return false;
@@ -55,18 +75,19 @@ export default function ReviewPage() {
 
   const fetchTagRequests = async () => {
     setTagsLoading(true);
-    const { data } = await supabase.from('tag_requests').select('*').eq('status', 'pending').order('created_at', { ascending: false });
-    const reqs = (data || []) as TagRequest[];
-    if (reqs.length > 0) {
-      const userIds = [...new Set(reqs.map(r => r.requested_by))];
-      const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', userIds);
-      const um = new Map(); profiles?.forEach((p: any) => um.set(p.id, p.username));
-      setTagRequests(reqs.map(r => ({ ...r, requester_username: um.get(r.requested_by) || '未知' })));
-    } else setTagRequests([]);
-    setTagsLoading(false);
+    try {
+      const res = await fetchForViewer('/api/admin/tag-requests?status=pending');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setTagRequests(data.requests || []);
+    } catch (error) {
+      console.error('加载标签申请失败:', error);
+    } finally {
+      setTagsLoading(false);
+    }
   };
 
-  useEffect(() => { if (reviewType === 'tags' && isAdmin) { fetchTagRequests(); } }, [reviewType, isAdmin]);
+  useEffect(() => { if (authLoading || !isAdmin) return; if (reviewType === 'tags') { fetchTagRequests(); } }, [reviewType, isAdmin, authLoading]);
 
   const handleTagRequest = async (reqId: number, status: 'approved' | 'rejected') => {
     if (!window.confirm(`确定${status === 'approved' ? '通过' : '拒绝'}此标签请求吗？`)) return;

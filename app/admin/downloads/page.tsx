@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { sendNotification } from '@/lib/notifications';
 import FileList from '@/components/FileList';
 
@@ -29,15 +30,14 @@ export default function AdminDownloadsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTags, setSelectedTags] = useState<number[]>([]);
-  const { user, profile } = useAuth(); const isAdmin = profile?.role === 'admin';
+  const { user, profile, loading: authLoading } = useAuth(); const isAdmin = profile?.role === 'admin';
   const router = useRouter(); const supabase = createClient();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) { router.push('/auth'); return; }
     if (!isAdmin) { router.push('/'); return; }
-  }, [user, isAdmin, router]);
-
-  if (!user || !isAdmin) return null;
+  }, [user, isAdmin, router, authLoading]);
 
   const FORBIDDEN_VIDEO = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'm4v', '3gp'];
   const FORBIDDEN_ARCHIVE = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab', 'arj'];
@@ -45,9 +45,20 @@ export default function AdminDownloadsPage() {
 
   // 获取待审核数量
   useEffect(() => {
-    supabase.from('downloads').select('id', { count: 'exact', head: true }).eq('status', 'pending').then(({ count }) => setPendingCount(count || 0));
-    supabase.from('tags').select('*').order('name').then(({ data }) => setTags(data || []));
-  }, []);
+    if (authLoading || !isAdmin) return;
+    fetchForViewer('/api/admin/downloads')
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        setPendingCount(data.pendingCount || 0);
+        setTags(data.tags || []);
+      })
+      .catch((error) => console.error('加载下载管理数据失败:', error));
+  }, [authLoading, isAdmin]);
+
+  if (!user || !isAdmin) return null;
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();

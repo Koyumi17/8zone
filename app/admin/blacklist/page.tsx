@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { useToast } from '@/components/ToastProvider';
 
 const TYPE_OPTIONS = [
@@ -24,20 +25,28 @@ export default function BlacklistPage() {
 
   const router = useRouter();
   const supabase = createClient();
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const { webmasterUsername } = useSiteConfig();
   const isWebmaster = profile?.role === 'admin' && profile?.username === webmasterUsername;
   const { toast } = useToast();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) { router.push('/auth'); return; }
+    if (!webmasterUsername) return;
     if (!isWebmaster) { router.push('/'); return; }
     fetchList();
-  }, [user, profile]);
+  }, [user, profile, authLoading, webmasterUsername]);
 
   const fetchList = async () => {
-    const { data } = await supabase.from('ip_blacklist').select('*').order('created_at', { ascending: false });
-    setList(data || []);
+    try {
+      const res = await fetchForViewer('/api/admin/blacklist');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setList(data.blacklist || []);
+    } catch (error) {
+      console.error('加载黑名单失败:', error);
+    }
   };
 
   const getToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };

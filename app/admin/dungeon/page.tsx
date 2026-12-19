@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { useToast } from '@/components/ToastProvider';
 
 type Punishment = {
@@ -40,20 +41,28 @@ export default function AdminDungeonPage() {
 
   const router = useRouter();
   const supabase = createClient();
-  const { user, profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const { toast } = useToast();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) { router.push('/auth'); return; }
     if (!isAdmin) { router.push('/'); return; }
     fetchPunishments();
-  }, [user, profile]);
+  }, [user, profile, authLoading]);
 
   const fetchPunishments = async () => {
-    const { data } = await supabase.from('dungeon_punishments').select('*').order('created_at', { ascending: false });
-    setPunishments(data || []);
-    setLoading(false);
+    try {
+      const res = await fetchForViewer('/api/admin/dungeon');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setPunishments(data.punishments || []);
+    } catch (error) {
+      console.error('加载处罚公示失败:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

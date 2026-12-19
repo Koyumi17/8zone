@@ -1,7 +1,28 @@
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireRole } from '@/lib/api-guard';
+import { privateCacheHeaders } from '@/lib/read-server';
 
 const supabaseAdmin = getSupabaseAdmin();
+
+// GET — 黑名单列表（站长页面的初始读取）
+export async function GET(request: Request) {
+  try {
+    const gate = await requireRole(request, ['admin']);
+    if (!gate.ok) return gate.response;
+
+    const { data, error } = await gate.reader.supabase
+      .from('ip_blacklist')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+
+    return NextResponse.json({ blacklist: data ?? [] }, { headers: privateCacheHeaders });
+  } catch (error) {
+    console.error('IP 黑名单读取失败:', error);
+    return NextResponse.json({ error: '暂时无法加载黑名单' }, { status: 500, headers: privateCacheHeaders });
+  }
+}
 
 /** 验证调用者是否为管理员 */
 async function requireAdmin(request: NextRequest) {

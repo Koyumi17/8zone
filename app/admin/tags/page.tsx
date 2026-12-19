@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { useToast } from '@/components/ToastProvider';
 
 type Tag = { id: number; name: string; is_admin_only: boolean; created_at: string };
@@ -17,29 +18,28 @@ export default function AdminTagsPage() {
   const [newTagAdmin, setNewTagAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const router = useRouter(); const supabase = createClient();
-  const { user, profile } = useAuth(); const isAdmin = profile?.role === 'admin';
+  const { user, profile, loading: authLoading } = useAuth(); const isAdmin = profile?.role === 'admin';
   const { toast } = useToast();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) { router.push('/auth'); return; }
     if (!isAdmin) { router.push('/'); return; }
     fetchAll();
-  }, [user, profile]);
+  }, [user, profile, authLoading]);
 
   const fetchAll = async () => {
-    const [tagsRes, reqsRes] = await Promise.all([
-      supabase.from('tags').select('*').order('name'),
-      supabase.from('tag_requests').select('*').order('created_at', { ascending: false }),
-    ]);
-    setTags(tagsRes.data || []);
-    const reqs = reqsRes.data || [];
-    if (reqs.length > 0) {
-      const userIds = [...new Set(reqs.map(r => r.requested_by))];
-      const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', userIds);
-      const um = new Map(); profiles?.forEach((p: any) => um.set(p.id, p.username));
-      setRequests(reqs.map(r => ({ ...r, requester_username: um.get(r.requested_by) || '未知' })));
-    } else setRequests([]);
-    setLoading(false);
+    try {
+      const res = await fetchForViewer('/api/admin/tags');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setTags(data.tags || []);
+      setRequests(data.requests || []);
+    } catch (error) {
+      console.error('加载标签失败:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const addTag = async () => {
