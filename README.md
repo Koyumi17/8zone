@@ -7,6 +7,8 @@
 
 当前版本：**v1.0.1**
 
+第一次配置？直接看 [快速开始](#快速开始)。
+
 ## 功能
 
 - **论坛**：板块与标签、Markdown 发帖、嵌套评论、投票、审核流程、@ 提及通知
@@ -36,7 +38,7 @@
 | 样式 | Tailwind CSS + 原生 CSS 设计令牌 |
 | 字体 | DM Sans / DM Serif Display + PingFang SC / Microsoft YaHei |
 
-## 本地运行
+## 快速开始
 
 需要 **Node.js 20.9 或更高版本**。
 
@@ -48,7 +50,7 @@ cp .env.example .env.local   # Windows: Copy-Item .env.example .env.local
 npm run dev
 ```
 
-打开 <http://localhost:3000>。生产构建使用 `npm run build && npm run start`。
+打开 <http://localhost:3000>。首次使用还需要按下方[数据库](#数据库)一节执行 SQL 迁移。生产构建使用 `npm run build && npm run start`。
 
 ### 环境变量
 
