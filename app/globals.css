@@ -40,8 +40,8 @@
   --color-accent-purple-bg: #F4F0FA;
   --color-accent-purple-text: #4A2D7A;
 
-  --font-heading: 'DM Serif Display', 'PingFang SC', 'Microsoft YaHei', '微软雅黑', Georgia, serif;
-  --font-body: 'DM Sans', 'PingFang SC', 'Microsoft YaHei', '微软雅黑', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: var(--font-newsreader), 'Newsreader', 'Iowan Old Style', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
+  --font-body: var(--font-dm-sans), 'DM Sans', 'PingFang SC', 'Microsoft YaHei', '微软雅黑', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Motion: one easing family for ink-like, decisive movement */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
