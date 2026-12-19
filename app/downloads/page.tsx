@@ -115,7 +115,7 @@ function DownloadsContent() {
   const inputClass = "w-full px-4 py-3 text-[20px] transition-all duration-200";
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+    <div className="page-shell">
       <Link href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</Link>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-12">
         <div className="min-w-0 flex-1">
@@ -249,7 +249,7 @@ function DownloadsContent() {
 
 export default function DownloadsPage() {
   return (
-    <Suspense fallback={<div className="max-w-3xl mx-auto px-6 py-24"><p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p></div>}>
+    <Suspense fallback={<div className="page-shell"><p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p></div>}>
       <DownloadsContent />
     </Suspense>
   );

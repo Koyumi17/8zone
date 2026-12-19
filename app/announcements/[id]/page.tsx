@@ -90,7 +90,7 @@ export default function AnnouncementDetailPage() {
   };
 
   if (loading) return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+    <div className="page-shell">
       <div className="animate-pulse space-y-4">
         <div className="h-4 w-16" style={{ background: 'var(--color-hairline)' }} />
         <div className="p-4 sm:p-8 space-y-4" style={{ background: 'var(--color-surface)' }}>
@@ -108,7 +108,7 @@ export default function AnnouncementDetailPage() {
   if (!announcement) return null;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+    <div className="page-shell">
       <Link href="/dungeon?pinned=true" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回公示置顶</Link>
 
       <article className="p-4 sm:p-8 mb-6 sm:mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>

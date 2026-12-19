@@ -1,121 +1,112 @@
 # 8zone
 
-> 班级同学的在线家园：论坛交流、文件共享、作品管理，一站式班级社区。
+> **Create. Exchange. Record.**  
+> 一个面向班级与同好小组的创作社区。
+
+8zone 把讨论、文件分享、作品和站点公告放进同一个地方：在论坛里写帖子，在下载中心交换文件，用个人主页整理作品，通过站内消息保持联系。
+
+当前版本：**v1.0.0**
+
+## 功能
+
+- **论坛**：板块与标签、Markdown 发帖、嵌套评论、投票、审核流程、@ 提及通知
+- **下载中心**：文件上传与预览、标签筛选、好评/差评、下载计数、防刷限制
+- **用户与访问**：邮箱密码登录、站点入口密钥、个人主页、作品管理、安全密码验证
+- **消息与公告**：站内消息、通知红点、全站公告、小黑屋公示、IP 黑名单
+- **搜索**：跨帖子、下载和用户的站内搜索
+- **管理后台**：内容审核、用户与角色、密钥、标签、公告、下载、处罚和举报管理
+
+## 界面
+
+以 SCP Wiki 的档案式阅读体验和 Anthropic 的编辑排版为参考，使用自定义 CSS 变量构建：
+
+- 深色常驻侧栏 + 顶部面包屑，窄屏自动收成抽屉
+- 大字排版的主页视觉与左对齐的列表阅读流
+- 论坛页的右侧栏目：版块导航与规则提示
+- 顶栏 `8CP` 标志：悬停，或滚过大标题主视觉后，逐字展开为 `8zone CREATIVE PLATFORM`
+- 全局统一的缓动曲线；`prefers-reduced-motion` 下仍保留完整的页面过渡
 
 ## 技术栈
 
 | 类别 | 方案 |
 |------|------|
 | 框架 | Next.js 16（App Router） |
-| 后端 | Supabase（PostgreSQL + Auth + Storage） |
-| 样式 | Tailwind CSS + Anthropic 风格设计令牌 |
+| 语言 | TypeScript + React 19 |
+| 数据与存储 | Supabase（PostgreSQL / Auth / Storage） |
+| 样式 | Tailwind CSS + 原生 CSS 设计令牌 |
 | 字体 | DM Sans / DM Serif Display + PingFang SC / Microsoft YaHei |
-| 语言 | TypeScript |
 
-## 功能一览
+## 本地运行
 
-### 论坛
-- 板块分类发帖、Markdown 富文本编辑器
-- 评论/回复（嵌套）、投票（赞成/反对）
-- 帖子审核流程、标签系统
-- @mention 艾特用户（高亮+通知）
-
-### 文件下载中心
-- 文件上传/下载、标签筛选
-- 好评/差评拉踩、下载次数统计
-- 24 小时防刷机制、多种格式支持（含 AVIF）
-
-### 用户系统
-- 邮箱密码登录/注册
-- 站点入口密钥门控（个人专属密钥）
-- 个人主页（头像、简介、作品管理）
-- 安全密码保护（生日验证）
-
-### 消息 & 通知
-- 铃铛红点未读提示
-- @mention 通知、审核通知、系统公告
-- 站内消息收发
-
-### 管理后台（管理员/审核员）
-- 帖子/评论审核面板
-- 用户角色管理
-- 密钥批量管理
-- IP 黑名单
-- 小黑屋惩罚系统
-- 站点公告发布
-- 下载文件管理、标签管理
-
-### 其他
-- 全局搜索（帖子 + 文件）
-- 作品管理（可见范围控制）
-- 响应式适配（手机端汉堡菜单）
-
-## 快速开始
+需要 **Node.js 20.9 或更高版本**。
 
 ```bash
-# 1. 克隆仓库
-git clone git@github.com:Koyumi17/8zone.git
+git clone https://github.com/Koyumi17/8zone.git
 cd 8zone
-
-# 2. 安装依赖
 npm install
-
-# 3. 配置环境变量
-cp .env.example .env.local
-# 编辑 .env.local，填入 Supabase URL 和 Key
-
-# 4. 启动开发服务器
+cp .env.example .env.local   # Windows: Copy-Item .env.example .env.local
 npm run dev
 ```
 
-在 `.env.local` 中需要的变量：
+打开 <http://localhost:3000>。生产构建使用 `npm run build && npm run start`。
 
-| 变量 | 说明 | 必填 |
+### 环境变量
+
+把 `.env.example` 复制为 `.env.local`，并填入自己的 Supabase 项目配置。
+
+| 变量 | 说明 | 何时需要 |
 |------|------|------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase 项目 URL | ✅ |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase 匿名公钥 | ✅ |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase 服务角色密钥 | 生产必填 |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase 项目 URL | 必填 |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase 公开 key（anon / publishable） | 必填 |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase 服务端 key，只应放在服务端环境 | 生产必填 |
 | `SERVER_SECRET` | 服务端密钥 | 生产必填 |
 | `SECURITY_SALT` | 安全密码盐值 | 生产必填 |
-| `DEV_MODE` | 开发模式（跳过认证） | 开发时设为 `true` |
+| `DEV_MODE` | `true` 时跳过登录鉴权，仅用于本地 UI 调试 | 本地可选 |
+
+`.env.local` 已被忽略，不要把它提交进仓库。生产环境不要把 `DEV_MODE` 设为 `true`。
+
+## 数据库
+
+仓库根目录的 `*.sql` 是 Supabase 的增量迁移脚本。新项目请在 Supabase SQL Editor 中初始化后按需执行；已有项目只需执行尚未应用的迁移。代码当前依赖的较新迁移包括 `add_rate_limits.sql` 和 `add_security_password_salt.sql`。上线前请检查自己数据库的 RLS 策略，并确保 `SUPABASE_SERVICE_ROLE_KEY` 只存在于服务端。
 
 ## 项目结构
 
-```
+```text
 8zone/
-├── app/                  # Next.js App Router 页面
-│   ├── admin/            # 管理后台（审核/角色/密钥/黑名单/公告/标签/下载/小黑屋）
-│   ├── forum/            # 论坛（列表/详情/发帖）
-│   ├── downloads/        # 下载中心
-│   ├── profile/          # 个人主页/作品管理
-│   ├── messages/         # 站内消息
-│   ├── notice/           # 通知中心
-│   ├── search/           # 全局搜索
-│   ├── auth/             # 登录
-│   ├── enter/            # 站点入口（密钥门控）
-│   └── api/              # API 路由
-├── components/           # 共享组件
-├── lib/                  # 工具函数
-│   ├── supabase.ts       # 客户端 Supabase
-│   ├── supabase-admin.ts # 服务端 Supabase
-│   ├── mentions.ts       # @mention 解析
-│   ├── notifications.ts  # 通知服务
-│   └── security.ts       # 安全密码验证
-├── hooks/                # 自定义 React Hooks
-├── public/               # 静态资源
-└── scripts/              # 数据库迁移脚本
+├── app/
+│   ├── admin/          # 管理后台
+│   ├── announcements/  # 公告详情
+│   ├── api/            # Route Handlers（登录、搜索、管理、通知等）
+│   ├── auth/           # 登录页
+│   ├── downloads/      # 下载中心
+│   ├── dungeon/        # 黑名单 / 小黑屋公示
+│   ├── enter/          # 站点入口（密钥）
+│   ├── forum/          # 论坛列表、详情、发帖
+│   ├── messages/       # 站内消息
+│   ├── notice/         # 通知
+│   ├── profile/        # 个人主页与作品
+│   └── search/         # 搜索结果
+├── components/         # AppShell、Sidebar、AccountMenu、GlobalSearch 等
+├── hooks/              # 自定义 React Hooks
+├── lib/                # Supabase、鉴权、限流、通知、安全校验等
+├── public/             # 静态资源
+├── scripts/            # 项目辅助脚本
+└── *.sql               # Supabase 增量迁移
 ```
 
-## 设计系统
+几个关键文件：
 
-项目采用 Anthropic 风格设计令牌（CSS 自定义属性）：
+- `app/globals.css` — 设计令牌、wiki 版式、组件样式与动效
+- `components/AppShell.tsx` — 顶栏 / 侧栏框架、面包屑、`8CP` 标志与滚动状态
+- `components/AccountMenu.tsx` — 右上角账户菜单
+- `lib/useSiteConfig.ts`、`lib/supabase.ts` — 站点配置与客户端 Supabase
 
-- `var(--color-canvas)` — 奶油底色 `#FAF9F5`
-- `var(--color-accent)` — 珊瑚橙 `#D97757`
-- `var(--font-heading)` / `var(--font-body)` — 统一字体变量
+## 部署
 
-编写样式时请使用 CSS 变量，避免硬编码颜色值。
+项目可以直接部署到 Vercel：
 
----
+1. 在 Vercel 中导入 `Koyumi17/8zone`（项目已带链接配置时直接关联即可）。
+2. 配置上表中的生产环境变量。
+3. 使用默认构建命令 `npm run build` 部署。
 
----
+首次公开版本为 **v1.0.0**。问题与更新记录见 [GitHub Releases](https://github.com/Koyumi17/8zone/releases)。

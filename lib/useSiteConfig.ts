@@ -9,6 +9,29 @@ interface SiteConfig {
 }
 
 let cached: SiteConfig | null = null;
+let pending: Promise<SiteConfig> | null = null;
+
+function loadSiteConfig(): Promise<SiteConfig> {
+  if (cached) return Promise.resolve(cached);
+  if (!pending) {
+    pending = (async () => {
+      const supabase = createClient();
+      const { data } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (data.session?.access_token) {
+        headers['Authorization'] = `Bearer ${data.session.access_token}`;
+      }
+      const res = await fetch('/api/config', { headers });
+      const config = await res.json();
+      cached = {
+        webmasterUsername: config?.webmasterUsername || '',
+        webmasterUuid: config?.webmasterUuid || '',
+      };
+      return cached;
+    })().finally(() => { pending = null; });
+  }
+  return pending;
+}
 
 export function useSiteConfig(): SiteConfig {
   const [config, setConfig] = useState<SiteConfig>(
@@ -17,19 +40,11 @@ export function useSiteConfig(): SiteConfig {
 
   useEffect(() => {
     if (cached) return;
-    const supabase = createClient();
-    supabase.auth.getSession().then(({ data }) => {
-      const headers: Record<string, string> = {};
-      if (data.session?.access_token) {
-        headers['Authorization'] = `Bearer ${data.session.access_token}`;
-      }
-      return fetch('/api/config', { headers });
-    }).then((res) => res?.json())
-      .then((data) => {
-        cached = { webmasterUsername: data?.webmasterUsername || '', webmasterUuid: data?.webmasterUuid || '' };
-        setConfig(cached);
-      })
+    let alive = true;
+    loadSiteConfig()
+      .then((config) => { if (alive) setConfig(config); })
       .catch(() => {});
+    return () => { alive = false; };
   }, []);
 
   return config;

@@ -1,6 +1,6 @@
 'use client';
 
-import { verifySecurityAction } from '@/lib/verifySecurity';
+import { useVerifySecurity } from '@/lib/useVerifySecurity';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
@@ -75,6 +75,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
   const [loading, setLoading] = useState(true);
   const [previewFile, setPreviewFile] = useState<FileRecord | null>(null);
   const { user, profile } = useAuth();
+  const { verifySecurityAction } = useVerifySecurity();
   const router = useRouter();
   const isAdmin = profile?.role === 'admin';
   const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
@@ -82,7 +83,10 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
 
   useEffect(() => {
     const fetchFiles = async () => {
-      let query = supabase.from('downloads').select('*').order('created_at', { ascending: false });
+      let query = supabase
+        .from('downloads')
+        .select('*, download_tags(tags(id, name, is_admin_only)), download_votes(vote_value, user_id)')
+        .order('created_at', { ascending: false });
 
       if (filterStatus) {
         query = query.eq('status', filterStatus);
@@ -99,58 +103,31 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
         }
       }
 
-      const { data, error } = await query;
+      // 文件本身、上传者资料、标签和投票并行请求：
+      // downloads 与 profiles 没有外键关系，所以 uploader 资料单独取一次再按 id 对齐。
+      const [{ data, error }, profilesResult] = await Promise.all([
+        query,
+        showUploader
+          ? supabase.from('profiles').select('id, username, avatar_url')
+          : Promise.resolve({ data: [] }),
+      ]);
       if (error) { console.error('获取文件列表失败:', error.message); setLoading(false); return; }
 
-      let filesData = data || [];
-      if (filesData.length > 0) {
-        const fileIds = filesData.map((f: any) => f.id);
+      const profileMap = new Map<string, { username: string; avatar_url: string | null }>();
+      profilesResult.data?.forEach((p: any) => profileMap.set(p.id, { username: p.username, avatar_url: p.avatar_url }));
 
-        // Parallel: uploader profiles, tags, votes
-        const uploaderIds = showUploader
-          ? [...new Set(filesData.map((f: any) => f.uploaded_by).filter(Boolean))] as string[]
-          : [];
-        const [profilesResult, tagsResult, votesResult, userVoteResult] = await Promise.all([
-          uploaderIds.length > 0
-            ? supabase.from('profiles').select('id, username, avatar_url').in('id', uploaderIds)
-            : Promise.resolve({ data: [] }),
-          showTags !== false
-            ? supabase.from('download_tags').select('download_id, tag_id, tags!inner(id, name, is_admin_only)').in('download_id', fileIds)
-            : Promise.resolve({ data: [] }),
-          supabase.from('download_votes').select('download_id, vote_value').in('download_id', fileIds),
-          user?.id
-            ? supabase.from('download_votes').select('download_id, vote_value').in('download_id', fileIds).eq('user_id', user.id)
-            : Promise.resolve({ data: [] }),
-        ]);
-
-        const profileMap = new Map<string, { username: string; avatar_url: string | null }>();
-        profilesResult.data?.forEach((p: any) => profileMap.set(p.id, { username: p.username, avatar_url: p.avatar_url }));
-
-        const tagMap = new Map<number, Tag[]>();
-        tagsResult.data?.forEach((r: any) => {
-          if (!tagMap.has(r.download_id)) tagMap.set(r.download_id, []);
-          tagMap.get(r.download_id)!.push(r.tags);
-        });
-
-        const scoreMap = new Map<number, number>();
-        votesResult.data?.forEach((v: { download_id: number; vote_value: number }) => {
-          scoreMap.set(v.download_id, (scoreMap.get(v.download_id) || 0) + v.vote_value);
-        });
-
-        const userVoteMap = new Map<number, number>();
-        userVoteResult.data?.forEach((v: { download_id: number; vote_value: number }) => {
-          userVoteMap.set(v.download_id, v.vote_value);
-        });
-
-        filesData = filesData.map((f: any) => ({
-          ...f,
-          uploader_name: profileMap.get(f.uploaded_by)?.username || '未知用户',
-          uploader_avatar: profileMap.get(f.uploaded_by)?.avatar_url || null,
-          tags: tagMap.get(f.id) || [],
-          score: scoreMap.get(f.id) || 0,
-          user_vote: userVoteMap.get(f.id) || null,
-        }));
-      }
+      const filesData = (data || []).map((f: any) => {
+        const { download_tags, download_votes, ...row } = f;
+        const votes: { vote_value: number; user_id: string }[] = download_votes || [];
+        return {
+          ...row,
+          uploader_name: profileMap.get(row.uploaded_by)?.username || '未知用户',
+          uploader_avatar: profileMap.get(row.uploaded_by)?.avatar_url || null,
+          tags: showTags !== false ? (download_tags || []).map((r: any) => r.tags).filter(Boolean) : [],
+          score: votes.reduce((sum, v) => sum + (v.vote_value || 0), 0),
+          user_vote: user?.id ? votes.find((v) => v.user_id === user.id)?.vote_value ?? null : null,
+        };
+      });
 
       setFiles(filesData);
       setLoading(false);

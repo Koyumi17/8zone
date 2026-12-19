@@ -67,7 +67,7 @@ function DungeonContent() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-24">
+      <div className="page-shell">
         <div className="space-y-4">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="animate-pulse p-6" style={{ background: 'var(--color-surface)' }}>
@@ -81,7 +81,7 @@ function DungeonContent() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <Link href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</Link>
 
       <div className="mb-12">
@@ -180,7 +180,7 @@ function DungeonContent() {
 
 export default function DungeonPage() {
   return (
-    <Suspense fallback={<div className="max-w-3xl mx-auto px-6 py-24"><p className="text-center text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p></div>}>
+    <Suspense fallback={<div className="page-shell"><p className="text-center text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p></div>}>
       <DungeonContent />
     </Suspense>
   );

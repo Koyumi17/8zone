@@ -1,6 +1,6 @@
 export default function UserProfileLoading() {
   return (
-    <div className="max-w-2xl mx-auto px-4 py-12">
+    <div className="page-shell page-shell--narrow">
       <div className="skeleton-shimmer h-4 w-12 rounded mb-8" />
       <div className="flex flex-col items-center mb-8">
         <div className="skeleton-shimmer w-32 h-32 rounded-full" />

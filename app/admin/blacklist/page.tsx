@@ -84,7 +84,7 @@ export default function BlacklistPage() {
   if (!user || !isWebmaster) return null;
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
       <h1 className="font-[family-name:var(--font-heading)] text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-10" style={{ color: 'var(--color-ink)' }}>IP 黑名单</h1>
 

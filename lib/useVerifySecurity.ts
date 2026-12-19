@@ -2,10 +2,11 @@
 
 import { useCallback } from 'react';
 import { verifySecurityAction } from './verifySecurity';
+import { useConfirmModal } from '@/components/ConfirmModal';
 
 /**
  * React hook wrapper for verifySecurityAction.
- * 验证已通过服务端 API 完成，不再需要注入 confirm/prompt。
+ * 通过 ConfirmModal 提供确认/密码输入弹窗（遮罩 + 眼睛图标），替代 window.confirm/prompt。
  *
  * Usage:
  *   const { verifySecurityAction } = useVerifySecurity();
@@ -13,11 +14,12 @@ import { verifySecurityAction } from './verifySecurity';
  *   if (!ok) return;
  */
 export function useVerifySecurity() {
+  const { confirm, prompt } = useConfirmModal();
   const verify = useCallback(
     async (userId: string): Promise<boolean> => {
-      return verifySecurityAction(userId);
+      return verifySecurityAction(userId, { confirm, prompt });
     },
-    [],
+    [confirm, prompt],
   );
 
   return { verifySecurityAction: verify };

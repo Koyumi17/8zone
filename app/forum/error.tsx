@@ -9,7 +9,7 @@ export default function ForumError({ error, reset }: { error: Error & { digest?:
   }, [error]);
 
   return (
-    <div className="max-w-lg mx-auto px-6 py-32 text-center">
+    <div className="page-shell page-shell--narrow text-center">
       <h1 className="font-[family-name:var(--font-heading)] text-[28px] font-normal tracking-[-0.02em] mb-2" style={{ color: 'var(--color-ink)' }}>加载失败</h1>
       <p className="font-[family-name:var(--font-body)] text-[20px] mb-4" style={{ color: 'var(--color-muted)' }}>加载论坛数据时出现错误，请稍后重试。</p>
       <details className="text-left mb-8 mx-auto max-w-md">

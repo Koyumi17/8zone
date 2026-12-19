@@ -1,6 +1,6 @@
 export default function PostDetailLoading() {
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <div className="skeleton-shimmer h-4 w-16 mb-8" />
       <div className="p-8 mb-8 border" style={{ background: 'var(--color-canvas)', borderColor: 'var(--color-hairline)' }}>
         <div className="skeleton-shimmer h-8 w-3/4 mb-4" />

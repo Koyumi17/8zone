@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { sendNotification } from '@/lib/notifications';
-import { verifySecurityAction } from '@/lib/verifySecurity';
+import { useVerifySecurity } from '@/lib/useVerifySecurity';
 import { useAuth } from '@/lib/AuthContext';
 import { extractMentions } from '@/lib/mentions';
 import MentionTextarea from '@/components/MentionTextarea';
@@ -22,6 +22,7 @@ type Comment = { id: number; content: string; created_at: string; author_id: str
 
 export default function PostDetailPage() {
   const params = useParams(); const router = useRouter();
+  const { verifySecurityAction } = useVerifySecurity();
   const [post, setPost] = useState<Post | null>(null); const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState(''); const [loading, setLoading] = useState(true); const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -149,12 +150,12 @@ export default function PostDetailPage() {
   }, [post, comments]);
 
   if (loading) return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24"><div className="animate-pulse space-y-4"><div className="h-4 w-16" style={{ background: 'var(--color-hairline)' }} /><div className="p-4 sm:p-8 space-y-4" style={{ background: 'var(--color-surface)' }}><div className="h-8 w-2/3" style={{ background: 'var(--color-hairline)' }} /><div className="h-4 w-48" style={{ background: 'var(--color-canvas)' }} /><div className="space-y-2 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-3/4" style={{ background: 'var(--color-canvas)' }} /></div></div></div></div>
+    <div className="page-shell"><div className="animate-pulse space-y-4"><div className="h-4 w-16" style={{ background: 'var(--color-hairline)' }} /><div className="p-4 sm:p-8 space-y-4" style={{ background: 'var(--color-surface)' }}><div className="h-8 w-2/3" style={{ background: 'var(--color-hairline)' }} /><div className="h-4 w-48" style={{ background: 'var(--color-canvas)' }} /><div className="space-y-2 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-3/4" style={{ background: 'var(--color-canvas)' }} /></div></div></div></div>
   );
 
   if (accessDenied && !keyVerified && post?.privacy_type !== 'key_protected') {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">
+      <div className="page-shell text-center">
         <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
         <div className="py-16 sm:py-24">
           <span className="text-4xl sm:text-5xl mb-4 block">🔒</span>
@@ -166,10 +167,10 @@ export default function PostDetailPage() {
 
   if (post && post.privacy_type === 'key_protected' && !keyVerified) {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      <div className="page-shell">
         <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
         <article className="p-4 sm:p-8 mb-6 sm:mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-          <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] md:text-[36px] font-normal tracking-[-0.02em] leading-[1.15] mb-6" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
+          <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] md:text-[36px] font-bold tracking-[-0.02em] leading-[1.15] mb-6" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[14px] sm:text-[20px] mb-6 pb-6" style={{ color: 'var(--color-muted)', borderBottom: '1px solid var(--color-hairline)' }}>
             <button onClick={() => router.push(`/profile/${post.author_id}`)} className="font-medium transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-body)' }}>{post.author_username}</button>
             <span>·</span><span>{new Date(post.created_at).toLocaleString('zh-CN')}</span>
@@ -238,12 +239,12 @@ export default function PostDetailPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+    <div className="page-shell">
       <Link href="/forum" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回论坛</Link>
 
       <article className="p-4 sm:p-8 mb-6 sm:mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
         <div className="flex items-center gap-3 mb-4 sm:mb-6">
-          <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] md:text-[36px] font-normal tracking-[-0.02em] leading-[1.15]" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
+          <h1 className="font-[family-name:var(--font-heading)] text-[24px] sm:text-[28px] md:text-[36px] font-bold tracking-[-0.02em] leading-[1.15]" style={{ color: 'var(--color-ink)' }}>{post.title}</h1>
           {post.privacy_type === 'key_protected' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>密钥</span>}
           {post.privacy_type === 'self_only' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>私有</span>}
           {post.privacy_type === 'restricted' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>受限</span>}

@@ -1,13 +1,8 @@
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
 
 const supabaseAdmin = getSupabaseAdmin();
-
-// 内存限速 — 同一 IP 每分钟最多 20 次，同一接收者每分钟最多 10 次
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const WINDOW_MS = 60_000;
-const IP_MAX = 20;
-const RECIPIENT_MAX = 10;
 
 export async function POST(request: Request) {
   try {
@@ -40,36 +35,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '内容过长' }, { status: 400 });
     }
 
-    // 速率限制检查
-    const now = Date.now();
+    // 持久化速率限制：同一 IP 每分钟最多 20 次，同一接收者每分钟最多 10 次
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    const ipKey = `ip:${ip}`;
-    const ipState = rateLimitMap.get(ipKey);
-    if (ipState && now < ipState.resetAt && ipState.count >= IP_MAX) {
+    if (!(await checkRateLimit('notify_ip', ip, 20, 60))) {
       return NextResponse.json({ error: '请求过于频繁' }, { status: 429 });
     }
-
-    const recKey = `rec:${recipient_id}`;
-    const recState = rateLimitMap.get(recKey);
-    if (recState && now < recState.resetAt && recState.count >= RECIPIENT_MAX) {
+    if (!(await checkRateLimit('notify_recipient', recipient_id, 10, 60))) {
       return NextResponse.json({ error: '对该用户的请求过于频繁' }, { status: 429 });
-    }
-
-    // 更新计数器
-    for (const [key, max] of [[ipKey, IP_MAX], [recKey, RECIPIENT_MAX]] as const) {
-      const state = rateLimitMap.get(key);
-      if (!state || now >= state.resetAt) {
-        rateLimitMap.set(key, { count: 1, resetAt: now + WINDOW_MS });
-      } else {
-        state.count += 1;
-      }
-    }
-
-    // 定期清理过期条目
-    if (rateLimitMap.size > 10000) {
-      for (const [k, v] of rateLimitMap) {
-        if (now >= v.resetAt) rateLimitMap.delete(k);
-      }
     }
 
     // 发送者署名：admin/moderator 可用 overrideSender 自定义，普通用户忽略

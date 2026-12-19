@@ -1,4 +1,5 @@
 import { getSupabaseAdmin, getServerSecret } from '@/lib/supabase-admin';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
 
@@ -42,33 +43,6 @@ async function getRulesAccepted(userId: string): Promise<boolean> {
   }
 }
 
-// 速率限制：同一 IP 每分钟最多 10 次登录尝试（per-instance，内存存储，重启清零）
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const WINDOW_MS = 60_000;
-const LOGIN_MAX = 10;
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const state = rateLimitMap.get(ip);
-  if (!state || now >= state.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  if (state.count >= LOGIN_MAX) return false;
-  state.count += 1;
-  return true;
-}
-
-// 定期清理过期限速条目
-function cleanRateLimitMap() {
-  if (rateLimitMap.size > 10000) {
-    const now = Date.now();
-    for (const [k, v] of rateLimitMap) {
-      if (now >= v.resetAt) rateLimitMap.delete(k);
-    }
-  }
-}
-
 /** 通过 RPC 函数高效查找用户邮箱对应的 UUID（避免 listUsers 全量拉取） */
 async function findUserByEmail(email: string): Promise<{ id: string } | null> {
   const { data, error } = await supabaseAdmin.rpc('find_auth_user_by_email', { target_email: email });
@@ -80,11 +54,10 @@ export async function POST(request: Request) {
   try {
     const clientIp = getClientIp(request);
 
-    // 速率限制检查
-    if (!checkRateLimit(clientIp)) {
+    // 持久化速率限制：同一 IP 每分钟最多 10 次登录尝试
+    if (!(await checkRateLimit('login', clientIp, 10, 60))) {
       return NextResponse.json({ error: '登录请求过于频繁，请1分钟后再试' }, { status: 429 });
     }
-    cleanRateLimitMap();
 
     const { key, email, password } = await request.json();
 
@@ -103,7 +76,12 @@ export async function POST(request: Request) {
       .eq('is_active', true)
       .maybeSingle();
 
-    if (keyError || !keyData) {
+    if (keyError) {
+      console.error('登录查询密钥失败:', keyError.code, keyError.message);
+      return NextResponse.json({ error: '登录服务配置异常，请联系管理员' }, { status: 500 });
+    }
+
+    if (!keyData) {
       return NextResponse.json({ error: '密钥无效或已被禁用' }, { status: 403 });
     }
 

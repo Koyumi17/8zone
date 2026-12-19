@@ -1,29 +1,9 @@
-import { getSupabaseAdmin, getSecuritySalt } from '@/lib/supabase-admin';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { generateSecuritySalt, hashSecurityPassword, verifySecurityPassword } from '@/lib/security-password';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
 
 const supabaseAdmin = getSupabaseAdmin();
-
-// 速率限制：同一用户每分钟最多 5 次密码设置
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 5;
-
-async function hashPasswordServer(password: string): Promise<string> {
-  const salt = getSecuritySalt();
-  // 使用 Web Crypto API 做 PBKDF2
-  const encoder = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw', encoder.encode(password),
-    { name: 'PBKDF2' }, false, ['deriveBits']
-  );
-  const derived = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: encoder.encode(salt), iterations: 100_000, hash: 'SHA-256' },
-    keyMaterial, 256
-  );
-  return Array.from(new Uint8Array(derived))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 export async function POST(request: Request) {
   try {
@@ -37,17 +17,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '认证失败' }, { status: 401 });
     }
 
-    // 速率限制（按用户）
-    const now = Date.now();
-    const userId = user.id;
-    const state = rateLimitMap.get(userId);
-    if (state && now < state.resetAt && state.count >= MAX_REQUESTS) {
+    // 持久化速率限制：同一用户每分钟最多 5 次密码设置
+    if (!(await checkRateLimit('security_set', user.id, 5, 60))) {
       return NextResponse.json({ error: '操作过于频繁，请1分钟后再试' }, { status: 429 });
-    }
-    if (!state || now >= state.resetAt) {
-      rateLimitMap.set(userId, { count: 1, resetAt: now + WINDOW_MS });
-    } else {
-      state.count += 1;
     }
 
     const { newPassword, oldPassword, mode } = await request.json();
@@ -57,10 +29,21 @@ export async function POST(request: Request) {
       if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 4) {
         return NextResponse.json({ error: '密码至少4位' }, { status: 400 });
       }
-      const hash = await hashPasswordServer(newPassword);
+      // 安全修复：已设置过二级密码时禁止直接覆盖，
+      // 否则持有登录态者可用 set 重置密码，绕过二级验证
+      const { data: existing } = await supabaseAdmin
+        .from('profiles')
+        .select('security_password_hash')
+        .eq('id', user.id)
+        .single();
+      if (existing?.security_password_hash) {
+        return NextResponse.json({ error: '已设置二级密码，请使用「修改密码」' }, { status: 409 });
+      }
+      const salt = generateSecuritySalt();
+      const hash = await hashSecurityPassword(newPassword, salt);
       const { error } = await supabaseAdmin
         .from('profiles')
-        .update({ security_password_hash: hash })
+        .update({ security_password_hash: hash, security_password_salt: salt })
         .eq('id', user.id);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ success: true });
@@ -73,20 +56,25 @@ export async function POST(request: Request) {
       }
       const { data: profile } = await supabaseAdmin
         .from('profiles')
-        .select('security_password_hash')
+        .select('security_password_hash, security_password_salt')
         .eq('id', user.id)
         .single();
       if (!profile?.security_password_hash) {
         return NextResponse.json({ error: '尚未设置二级密码' }, { status: 400 });
       }
-      const oldHash = await hashPasswordServer(oldPassword);
-      if (oldHash !== profile.security_password_hash) {
+      const { valid } = await verifySecurityPassword(
+        oldPassword,
+        profile.security_password_hash,
+        profile.security_password_salt ?? null,
+      );
+      if (!valid) {
         return NextResponse.json({ error: '旧密码错误' }, { status: 403 });
       }
-      const newHash = await hashPasswordServer(newPassword);
+      const newSalt = generateSecuritySalt();
+      const newHash = await hashSecurityPassword(newPassword, newSalt);
       const { error } = await supabaseAdmin
         .from('profiles')
-        .update({ security_password_hash: newHash })
+        .update({ security_password_hash: newHash, security_password_salt: newSalt })
         .eq('id', user.id);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ success: true });

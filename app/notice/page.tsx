@@ -27,7 +27,7 @@ export default function NoticePage() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-24 space-y-4">
+      <div className="page-shell space-y-4">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="animate-pulse p-4" style={{ background: 'var(--color-surface)' }}>
             <div className="h-5 w-1/3 mb-2" style={{ background: 'var(--color-hairline)' }} />
@@ -39,7 +39,7 @@ export default function NoticePage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <Link href="/" className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</Link>
 
       <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-12" style={{ color: 'var(--color-ink)' }}>IP 黑名单</h1>

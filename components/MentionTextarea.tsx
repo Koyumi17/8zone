@@ -29,7 +29,6 @@ export default function MentionTextarea({
   const [allUsers, setAllUsers] = useState<MentionUser[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionStart, setMentionStart] = useState(0);
-  const [suggestions, setSuggestions] = useState<MentionUser[]>([]);
 
   useEffect(() => {
     client.from('profiles').select('id, username').order('username').then(({ data }) => {
@@ -39,7 +38,6 @@ export default function MentionTextarea({
 
   const closeMention = useCallback(() => {
     setMentionQuery(null);
-    setSuggestions([]);
   }, []);
 
   const insertMention = useCallback((user: MentionUser) => {
@@ -76,11 +74,6 @@ export default function MentionTextarea({
         !excludeIds.includes(u.id)
       ).slice(0, 5)
     : [];
-
-  // Sync suggestions state (only when it actually changes)
-  useEffect(() => {
-    setSuggestions(filtered);
-  }, [filtered]);
 
   return (
     <div className="relative">

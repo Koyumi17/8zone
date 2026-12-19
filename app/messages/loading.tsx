@@ -1,6 +1,6 @@
 export default function MessagesLoading() {
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <div className="skeleton-shimmer h-4 w-16 rounded mb-8" />
       <div className="flex items-center justify-between mb-10">
         <div className="skeleton-shimmer h-10 w-40 rounded" />

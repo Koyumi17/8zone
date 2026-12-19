@@ -27,10 +27,10 @@ function SearchContent() {
   const getTypeLabel = (type: string) => { switch (type) { case 'post': return '帖子'; case 'download': return '下载'; case 'user': return '用户'; default: return ''; } };
   const tabs = ['all', 'post', 'download', 'user'] as const;
 
-  if (!query) return <div className="max-w-3xl mx-auto px-6 py-24 text-center text-[20px]" style={{ color: 'var(--color-muted)' }}>请输入搜索关键词</div>;
+  if (!query) return <div className="page-shell text-center text-[20px]" style={{ color: 'var(--color-muted)' }}>请输入搜索关键词</div>;
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-6 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
       <h1 className="font-[family-name:var(--font-heading)] text-[28px] font-normal tracking-[-0.02em] mb-1" style={{ color: 'var(--color-ink)' }}>搜索 &ldquo;{query}&rdquo;</h1>
       <p className="text-[20px] mb-8" style={{ color: 'var(--color-muted)' }}>共 {filteredResults.length} 条结果</p>
@@ -53,7 +53,7 @@ function SearchContent() {
         <div className="space-y-3">
           {filteredResults.slice(0, displayCount).map(result => (
             <Link key={result.id} href={result.url} className="block rounded-xl p-5 transition-shadow duration-200 hover:shadow-sm" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-              <div className="flex items-center justify-between mb-2"><h2 className="font-[family-name:var(--font-heading)] text-[20px] font-normal" style={{ color: 'var(--color-ink)' }}>{result.title}</h2><span className="text-[20px] px-2 py-0.5 rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-muted)' }}>{getTypeLabel(result.type)}</span></div>
+              <div className="flex items-center justify-between mb-2"><h2 className="font-[family-name:var(--font-heading)] text-[20px] font-bold" style={{ color: 'var(--color-ink)' }}>{result.title}</h2><span className="text-[20px] px-2 py-0.5 rounded" style={{ background: 'var(--color-surface)', color: 'var(--color-muted)' }}>{getTypeLabel(result.type)}</span></div>
               <p className="text-[20px] leading-relaxed line-clamp-2 mb-3" style={{ color: 'var(--color-body)' }}>{result.description}</p>
               <div className="flex items-center text-[20px]" style={{ color: 'var(--color-muted)' }}>{result.author && <span>{result.author}</span>}{result.author && <span className="mx-2">·</span>}<span>{new Date(result.created_at).toLocaleDateString('zh-CN')}</span></div>
             </Link>
@@ -66,5 +66,5 @@ function SearchContent() {
 }
 
 export default function SearchPage() {
-  return <Suspense fallback={<div className="max-w-3xl mx-auto px-6 py-24 text-center text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</div>}><SearchContent /></Suspense>;
+  return <Suspense fallback={<div className="page-shell text-center text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</div>}><SearchContent /></Suspense>;
 }

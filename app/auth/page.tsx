@@ -143,7 +143,7 @@ export default function AuthPage() {
 
           <div className="p-6 mb-6 rounded-xl max-h-[50vh] overflow-y-auto" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
             <div className="font-[family-name:var(--font-body)] text-[16px] leading-relaxed space-y-3" style={{ color: 'var(--color-body)' }}>
-              <p>欢迎来到南华初级三年第八联邦的班级网站。为维护良好的社区环境，请遵守以下规则：</p>
+              <p>欢迎来到 8zone。为维护良好的社区环境，请遵守以下规则：</p>
 
               <h3 className="font-[family-name:var(--font-heading)] text-[20px] font-normal mt-4 mb-2" style={{ color: 'var(--color-ink)' }}>一、基本行为规范</h3>
               <ol className="list-decimal pl-5 space-y-1">
@@ -223,7 +223,7 @@ export default function AuthPage() {
   return (
     <div className="flex items-center justify-center min-h-screen px-6" style={{ background: 'var(--color-canvas)' }}>
       <div className="w-full max-w-sm">
-        <h1 className="font-[family-name:var(--font-heading)] text-[28px] font-normal tracking-[-0.02em] text-center mb-8" style={{ color: 'var(--color-ink)' }}>班级入口</h1>
+        <h1 className="font-[family-name:var(--font-heading)] text-[28px] font-normal tracking-[-0.02em] text-center mb-8" style={{ color: 'var(--color-ink)' }}>登录 8zone</h1>
         <form onSubmit={handleLogin} className="space-y-4">
           <input
             type="text"

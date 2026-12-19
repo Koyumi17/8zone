@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
-import { verifySecurityAction } from '@/lib/verifySecurity';
+import { useVerifySecurity } from '@/lib/useVerifySecurity';
 import { useAuth } from '@/lib/AuthContext';
 
 type PostItem = {
@@ -31,6 +31,7 @@ export default function WorksPage() {
   const router = useRouter();
   const supabase = createClient();
   const { user } = useAuth();
+  const { verifySecurityAction } = useVerifySecurity();
   const [tab, setTab] = useState<Tab>('posts');
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
@@ -126,7 +127,7 @@ export default function WorksPage() {
   const currentItems = tab === 'posts' ? posts : downloads;
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
       <h1 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-2" style={{ color: 'var(--color-ink)' }}>
         作品管理
@@ -163,7 +164,7 @@ export default function WorksPage() {
                 href={tab === 'posts' ? `/profile/works/post/${item.id}` : `/profile/works/download/${item.id}`}
                 className="flex-1 min-w-0"
               >
-                <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-1 truncate" style={{ color: 'var(--color-ink)' }}>
+                <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-bold tracking-[-0.01em] leading-[1.25] mb-1 truncate" style={{ color: 'var(--color-ink)' }}>
                   {tab === 'posts' ? item.title : item.file_name}
                 </h2>
                 <p className="text-[20px] leading-relaxed mb-3 line-clamp-1 break-all" style={{ color: 'var(--color-body)' }}>

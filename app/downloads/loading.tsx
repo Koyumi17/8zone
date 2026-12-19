@@ -1,6 +1,6 @@
 export default function DownloadsLoading() {
   return (
-    <div className="max-w-3xl mx-auto px-6 py-24">
+    <div className="page-shell">
       {/* Back link skeleton */}
       <div className="skeleton-shimmer h-4 w-16 rounded mb-8" />
 

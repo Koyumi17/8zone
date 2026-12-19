@@ -6,6 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { useConfirmModal } from '@/components/ConfirmModal';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 import Cookies from 'js-cookie';
 
@@ -35,8 +36,9 @@ export default function ProfilePage() {
   const fileInputRef = useRef<HTMLInputElement>(null); const router = useRouter();
   const supabase = createClient(); const { user, profile: authProfile, refresh } = useAuth();
   const { webmasterUsername, webmasterUuid } = useSiteConfig();
+  const { confirm, prompt } = useConfirmModal();
 
-  useEffect(() => { const fp = async () => { if (!user) { router.push('/auth'); return; } if (authProfile?.role === 'admin') setIsAdmin(true); const [profileRes, keyRes] = await Promise.all([supabase.from('profiles').select('id, username, role, created_at, avatar_url, bio').eq('id', user.id).single(), supabase.from('user_access_keys').select('key_value').eq('used_by', user.id)]); if (profileRes.error || !profileRes.data) { router.push('/'); return; } const { data: { session } } = await supabase.auth.getSession(); let hasSecurityPassword = false; if (session?.access_token) { try { const sRes = await fetch('/api/security/status', { headers: { Authorization: `Bearer ${session.access_token}` } }); const sData = await sRes.json(); hasSecurityPassword = sData.hasPassword; } catch {} } setProfile({ ...profileRes.data, hasSecurityPassword }); setUserKeys((keyRes.data || []).map(k => k.key_value)); setBioInput(profileRes.data.bio || 'A user of Class 8'); setLoading(false); }; fp(); }, [user, authProfile, supabase, router]);
+  useEffect(() => { const fp = async () => { if (!user) { router.push('/auth'); return; } if (authProfile?.role === 'admin') setIsAdmin(true); const [profileRes, keyRes] = await Promise.all([supabase.from('profiles').select('id, username, role, created_at, avatar_url, bio').eq('id', user.id).single(), supabase.from('user_access_keys').select('key_value').eq('used_by', user.id)]); if (profileRes.error || !profileRes.data) { router.push('/'); return; } const { data: { session } } = await supabase.auth.getSession(); let hasSecurityPassword = false; if (session?.access_token) { try { const sRes = await fetch('/api/security/status', { headers: { Authorization: `Bearer ${session.access_token}` } }); const sData = await sRes.json(); hasSecurityPassword = sData.hasPassword; } catch {} } setProfile({ ...profileRes.data, hasSecurityPassword }); setUserKeys((keyRes.data || []).map(k => k.key_value)); setBioInput(profileRes.data.bio || ''); setLoading(false); }; fp(); }, [user, authProfile, supabase, router]);
 
   const handleAvatarClick = () => fileInputRef.current?.click();
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,7 +172,7 @@ export default function ProfilePage() {
   const inputClass = "w-full px-4 py-3 text-[20px] transition-all duration-200";
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 sm:py-12">
+    <div className="page-shell page-shell--narrow">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-accent)' }}>返回</button>
 
       <div className="flex flex-col items-center mb-8">
@@ -217,11 +219,11 @@ export default function ProfilePage() {
               <textarea value={bioInput} onChange={(e) => setBioInput(e.target.value)} className={`${inputClass} resize-none`} style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }} rows={2} maxLength={100} />
               <div className="flex gap-2">
                 <button onClick={handleSaveBio} disabled={savingBio} className="px-4 py-1 text-sm font-medium text-white rounded-lg disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>保存</button>
-                <button onClick={() => { setEditingBio(false); setBioInput(profile.bio || '一名8班学生'); }} className="px-4 py-1 text-sm rounded-lg" style={{ background: 'var(--color-hairline)', color: 'var(--color-body)' }}>取消</button>
+                <button onClick={() => { setEditingBio(false); setBioInput(profile.bio || '还没有填写简介'); }} className="px-4 py-1 text-sm rounded-lg" style={{ background: 'var(--color-hairline)', color: 'var(--color-body)' }}>取消</button>
               </div>
             </div>
           ) : (
-            <div onClick={() => setEditingBio(true)} className="text-xl font-medium cursor-pointer p-2 -m-2 rounded-lg transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }}>{profile.bio || '一名8班学生'}<span className="ml-2 text-sm" style={{ color: 'var(--color-accent)' }}>(点击编辑)</span></div>
+            <div onClick={() => setEditingBio(true)} className="text-xl font-medium cursor-pointer p-2 -m-2 rounded-lg transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-ink)' }}>{profile.bio || '还没有填写简介'}<span className="ml-2 text-sm" style={{ color: 'var(--color-accent)' }}>(点击编辑)</span></div>
           )}
         </div>
 
@@ -322,7 +324,7 @@ export default function ProfilePage() {
         <div className="pt-2">
           <button
             onClick={async () => {
-              if (!window.confirm('确定要注销账户吗？所有数据将被永久删除，无法恢复。')) return;
+              if (!(await confirm('确定要注销账户吗？所有数据将被永久删除，无法恢复。', '注销账户'))) return;
 
               // 二级密码验证（通过 API 检查，不暴露哈希）
               let securityPassword: string | undefined;
@@ -330,7 +332,7 @@ export default function ProfilePage() {
               const sRes = await fetch('/api/security/status', { headers: { Authorization: `Bearer ${session?.access_token}` } });
               const sData = await sRes.json();
               if (sData.hasPassword) {
-                const input = window.prompt('此项操作需要验证二级安全密码，请输入：');
+                const input = await prompt('此项操作需要验证二级安全密码，请输入：', '安全验证', { inputType: 'password' });
                 if (input === null) return;
                 const vToken = session?.access_token;
                 if (!vToken) { alert('登录已过期'); return; }
@@ -342,7 +344,7 @@ export default function ProfilePage() {
                 if (!vResult.verified) { alert(vResult.error || '密码错误'); return; }
                 securityPassword = input;
               } else {
-                if (!window.confirm('确定要执行此操作吗？')) return;
+                if (!(await confirm('确定要执行此操作吗？'))) return;
               }
 
               const token = session?.access_token;

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Serif_Display, DM_Sans } from "next/font/google";
 import "./globals.css";
-import NavBar from "@/components/NavBar";
+import AppShell from "@/components/AppShell";
 import { ToastProvider } from "@/components/ToastProvider";
 import { ConfirmModalProvider } from "@/components/ConfirmModal";
 import { AuthProvider } from "@/lib/AuthContext";
@@ -20,7 +20,7 @@ const dmSans = DM_Sans({
 
 export const metadata: Metadata = {
   title: "8zone Creative Platform",
-  description: "八邦官方文献的下载与论坛Web",
+  description: "8zone 文献站：论坛、下载、公告与创作档案",
 };
 
 export default function RootLayout({
@@ -39,10 +39,7 @@ export default function RootLayout({
         <ToastProvider>
           <ConfirmModalProvider>
             <AuthProvider>
-              <NavBar />
-              <main className="min-h-screen">
-                {children}
-              </main>
+              <AppShell>{children}</AppShell>
             </AuthProvider>
           </ConfirmModalProvider>
         </ToastProvider>

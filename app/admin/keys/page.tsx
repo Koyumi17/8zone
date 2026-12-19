@@ -43,16 +43,15 @@ export default function AdminKeysPage() {
 
   const fetchKeys = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('user_access_keys')
-      .select('*, profiles!used_by(username, last_ip)')
-      .order('key_value', { ascending: true });
+    const token = await supabase.auth.getSession().then(({ data }) => data.session?.access_token || '');
+    const res = await fetch('/api/admin/keys', { headers: { Authorization: `Bearer ${token}` } });
+    const json = await res.json();
 
-    if (error) {
-      console.error('获取密钥列表失败:', error.message);
+    if (!res.ok) {
+      console.error('获取密钥列表失败:', json.error);
       toast('获取密钥列表失败', 'error');
     } else {
-      const mapped: KeyRecord[] = (data || []).map((k: Record<string, unknown>) => ({
+      const mapped: KeyRecord[] = (json.keys || []).map((k: Record<string, unknown>) => ({
         id: k.id as number,
         key_value: k.key_value as string,
         is_active: k.is_active as boolean,
@@ -206,7 +205,7 @@ export default function AdminKeysPage() {
   const badgeClass = (color: string, bg: string) => ({ background: bg, color });
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-24">
+    <div className="page-shell">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>
         返回
       </button>

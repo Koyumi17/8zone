@@ -41,6 +41,8 @@ function ForumContent() {
   const activeBoard = searchParams.get('board') || '';
   const supabase = createClient();
   const { user } = useAuth();
+  const activeBoardId = boards.find((board) => board.slug === activeBoard)?.id ?? null;
+  const waitingForBoard = Boolean(activeBoard) && boards.length === 0;
 
   useEffect(() => {
     const fetchBoards = async () => {
@@ -54,46 +56,39 @@ function ForumContent() {
   }, [supabase]);
 
   const fetchPosts = useCallback(async (currentPage: number) => {
+    if (activeBoard && activeBoardId === null) return { data: [], hasMore: false };
     const from = currentPage * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
-    let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, board_id, is_pinned').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).range(from, to);
+    let query = supabase
+      .from('forum_posts')
+      .select('id, title, content, created_at, author_id, status, privacy_type, board_id, is_pinned, author:profiles!forum_posts_author_id_fkey(username, avatar_url), post_tags(tags(id, name, is_admin_only))')
+      .order('is_pinned', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(from, to);
     if (user?.id) query = query.or(`status.eq.approved,and(author_id.eq.${user.id},status.neq.rejected)`);
     else query = query.eq('status', 'approved');
     if (user?.id) query = query.or(`privacy_type.is.null,privacy_type.eq.public,privacy_type.eq.key_protected,and(author_id.eq.${user.id},privacy_type.neq.public)`);
     else query = query.or('privacy_type.eq.public,privacy_type.eq.key_protected');
+    if (activeBoardId !== null) query = query.eq('board_id', activeBoardId);
     const { data: postsData, error: postsError } = await query;
     if (postsError) { console.error('获取帖子失败:', postsError.message); return { data: [], hasMore: false }; }
     const hasMoreData = postsData.length === PAGE_SIZE;
     if (!postsData || postsData.length === 0) return { data: [], hasMore: false };
-    const postIds = postsData.map(p => p.id);
-    const authorIds = [...new Set(postsData.map(p => p.author_id))];
-    const [profilesRes, tagsRes] = await Promise.all([
-      supabase.from('profiles').select('id, username, avatar_url').in('id', authorIds),
-      supabase.from('post_tags').select('post_id, tags!inner(id, name, is_admin_only)').in('post_id', postIds),
-    ]);
-    const usernameMap = new Map<string, string>();
-    const avatarMap = new Map<string, string | null>();
-    profilesRes.data?.forEach((p: { id: string; username: string; avatar_url?: string | null }) => { usernameMap.set(p.id, p.username); avatarMap.set(p.id, p.avatar_url || null); });
-    const tagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
-    tagsRes.data?.forEach((r: any) => {
-      if (!tagMap.has(r.post_id)) tagMap.set(r.post_id, []);
-      tagMap.get(r.post_id)!.push(r.tags);
-    });
-    let result = postsData.map(post => ({
-      ...post, author_username: usernameMap.get(post.author_id) || '未知用户',
-      author_avatar: avatarMap.get(post.author_id) || null,
-      tags: tagMap.get(post.id) || [],
+    let result: Post[] = postsData.map((post: any) => ({
+      ...post,
+      author_username: post.author?.username || '未知用户',
+      author_avatar: post.author?.avatar_url || null,
+      tags: post.post_tags?.map((row: { tags?: { id: number; name: string; is_admin_only: boolean } }) => row.tags).filter(Boolean) || [],
     }));
     if (activeTag) result = result.filter(p => p.tags?.some((t: { name: string }) => t.name === activeTag));
-    if (activeBoard && boards.length > 0) {
-      const targetBoard = boards.find(b => b.slug === activeBoard);
-      if (targetBoard) result = result.filter(p => p.board_id === targetBoard.id);
-      else result = [];
-    }
     return { data: result, hasMore: hasMoreData };
-  }, [supabase, user?.id, activeTag, activeBoard, boards]);
+  }, [supabase, user?.id, activeTag, activeBoard, activeBoardId]);
 
-  useEffect(() => { const loadInitial = async () => { setLoading(true); const { data, hasMore } = await fetchPosts(0); setPosts(data); setHasMore(hasMore); setPage(0); setLoading(false); }; loadInitial(); }, [fetchPosts]);
+  useEffect(() => {
+    if (waitingForBoard) return;
+    const loadInitial = async () => { setLoading(true); const { data, hasMore } = await fetchPosts(0); setPosts(data); setHasMore(hasMore); setPage(0); setLoading(false); };
+    loadInitial();
+  }, [fetchPosts, waitingForBoard]);
 
   const loadMore = useCallback(async () => { if (loadingMore || !hasMore) return; setLoadingMore(true); const nextPage = page + 1; const { data, hasMore: more } = await fetchPosts(nextPage); setPosts(prev => [...prev, ...data]); setHasMore(more); setPage(nextPage); setLoadingMore(false); }, [loadingMore, hasMore, page, fetchPosts]);
 
@@ -108,7 +103,7 @@ function ForumContent() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      <div className="page-shell page-shell--wide">
         <div className="space-y-4">
           {Array.from({ length: PAGE_SIZE }).map((_, i) => (
             <div key={i} className="animate-pulse p-4 sm:p-6" style={{ background: 'var(--color-surface)' }}>
@@ -122,12 +117,14 @@ function ForumContent() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+    <div className="page-shell page-shell--wide">
+      <div className="forum-layout">
+        <div className="forum-main">
       <a href="/" className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回首页</a>
 
       {/* 板块标签栏 */}
       {boards.length > 0 && (
-        <div className="flex overflow-x-auto gap-1.5 mb-6 sm:mb-8 pb-1 -mx-1 px-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+        <div className="xl:hidden flex overflow-x-auto gap-1.5 mb-6 sm:mb-8 pb-1 -mx-1 px-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
           <button
             onClick={() => {
               const params = new URLSearchParams(searchParams.toString());
@@ -168,9 +165,9 @@ function ForumContent() {
 
       <div className="flex items-center justify-between mb-8 sm:mb-12">
         <div>
-          <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] md:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>班级论坛</h1>
+          <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] md:text-[48px] font-normal tracking-[-0.02em] leading-[1.1]" style={{ color: 'var(--color-ink)' }}>论坛</h1>
           <p className="font-[family-name:var(--font-body)] text-[16px] sm:text-[20px] mt-2" style={{ color: 'var(--color-muted)' }}>
-            南华初级三年第八联邦
+            帖子、讨论与创作
             {activeBoard && (
               <span className="ml-2">
                 · {boards.find(b => b.slug === activeBoard)?.name || activeBoard}
@@ -181,7 +178,7 @@ function ForumContent() {
           </p>
         </div>
         {user && (
-          <Link href="/forum/new" className="inline-flex items-center justify-center h-8 sm:h-10 px-3 sm:px-5 rounded-lg text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>发帖</Link>
+          <Link href="/forum/new" className="xl:hidden inline-flex items-center justify-center h-8 sm:h-10 px-3 sm:px-5 rounded-lg text-[16px] sm:text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>发帖</Link>
         )}
       </div>
 
@@ -191,7 +188,7 @@ function ForumContent() {
         <AnimatedList className="space-y-3 card-list">
           {posts.map((post) => (
             <div key={post.id} onClick={() => router.push(`/forum/${post.id}`)} className="block p-4 sm:p-6 card-lift cursor-pointer" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-              <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-normal tracking-[-0.01em] leading-[1.25] mb-2 flex flex-wrap items-center gap-2" style={{ color: 'var(--color-ink)', pointerEvents: 'none' }}>
+              <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-bold tracking-[-0.01em] leading-[1.25] mb-2 flex flex-wrap items-center gap-2" style={{ color: 'var(--color-ink)', pointerEvents: 'none' }}>
                 {post.is_pinned && <span className="text-[14px] sm:text-[18px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'white', background: 'var(--color-accent)' }}>置顶</span>}
                 <span>{post.title}</span>
                 {post.privacy_type === 'key_protected' && <span className="text-[14px] sm:text-[16px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'var(--color-muted)', background: 'var(--color-surface)' }}>密钥</span>}
@@ -229,13 +226,53 @@ function ForumContent() {
         {loadingMore && <p className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>}
         {!hasMore && posts.length > 0 && <p className="text-[16px] sm:text-[20px]" style={{ color: 'var(--color-hairline)' }}>没有更多了</p>}
       </div>
+        </div>
+
+        <aside className="forum-rail" aria-label="论坛侧栏">
+          <section className="forum-rail-card">
+            <p className="wiki-eyebrow">Forum</p>
+            <h2 className="forum-rail-title">关于论坛</h2>
+            <p className="forum-rail-text">写作、讨论与分享的地方。登录后可以发帖、回复和评分。</p>
+            <Link
+              href={user ? '/forum/new' : '/auth?relogin=1'}
+              className="wiki-btn wiki-btn--primary forum-rail-cta"
+            >
+              {user ? '发一个新帖 →' : '登录后发帖 →'}
+            </Link>
+          </section>
+
+          <section className="forum-rail-card">
+            <p className="wiki-eyebrow">版块</p>
+            <ul className="forum-rail-list">
+              <li>
+                <Link href="/forum" aria-current={activeBoard === '' ? 'page' : undefined}>全部帖子</Link>
+              </li>
+              {boards.map((board) => (
+                <li key={board.id}>
+                  <Link
+                    href={`/forum?board=${encodeURIComponent(board.slug)}`}
+                    aria-current={activeBoard === board.slug ? 'page' : undefined}
+                  >
+                    {board.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="forum-rail-note">
+            <p className="wiki-eyebrow">提示</p>
+            <p>点击帖子上的标签可以筛选同类内容；请尽量在对应的版块发帖。</p>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }
 
 export default function ForumPage() {
   return (
-    <Suspense fallback={<div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24"><div className="space-y-4">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="animate-pulse p-4 sm:p-6" style={{ background: 'var(--color-surface)' }}><div className="h-6 w-2/3 mb-3" style={{ background: 'var(--color-hairline)' }} /><div className="space-y-2"><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-1/2" style={{ background: 'var(--color-canvas)' }} /></div></div>)}</div></div>}>
+    <Suspense fallback={<div className="page-shell"><div className="space-y-4">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="animate-pulse p-4 sm:p-6" style={{ background: 'var(--color-surface)' }}><div className="h-6 w-2/3 mb-3" style={{ background: 'var(--color-hairline)' }} /><div className="space-y-2"><div className="h-4 w-full" style={{ background: 'var(--color-canvas)' }} /><div className="h-4 w-1/2" style={{ background: 'var(--color-canvas)' }} /></div></div>)}</div></div>}>
       <ForumContent />
     </Suspense>
   );

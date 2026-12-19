@@ -37,6 +37,7 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
     resolve: () => undefined,
   });
   const [inputValue, setInputValue] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -45,6 +46,7 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
       new Promise((resolve) => {
         setModal({ isOpen: true, mode: 'confirm', title, message, promptOptions: {}, resolve });
         setInputValue('');
+        setShowPassword(false);
       }),
     []
   );
@@ -54,6 +56,7 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
       new Promise((resolve) => {
         setModal({ isOpen: true, mode: 'prompt', title, message, promptOptions: options || {}, resolve });
         setInputValue('');
+        setShowPassword(false);
       }),
     []
   );
@@ -138,15 +141,38 @@ export function ConfirmModalProvider({ children }: { children: React.ReactNode }
               placeholder={modal.promptOptions.placeholder || '请输入'}
             />
           ) : modal.mode === 'prompt' ? (
-            <input
-              ref={inputRef}
-              type="password"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              className="w-full px-4 py-3 text-[20px] transition-all duration-200 mb-6"
-              style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
-              placeholder="请输入密码"
-            />
+            <div className="relative mb-6">
+              <input
+                ref={inputRef}
+                type={showPassword ? 'text' : 'password'}
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                className="w-full px-4 py-3 pr-12 text-[20px] transition-all duration-200"
+                style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)', color: 'var(--color-ink)' }}
+                placeholder="请输入密码"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 transition-opacity duration-200 hover:opacity-70"
+                style={{ color: 'var(--color-muted)' }}
+              >
+                {showPassword ? (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </svg>
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                )}
+              </button>
+            </div>
           ) : null}
 
           <div className="flex justify-end gap-3">

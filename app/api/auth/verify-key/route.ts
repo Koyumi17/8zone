@@ -1,4 +1,5 @@
 import { getSupabaseAdmin, getServerSecret } from '@/lib/supabase-admin';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
 
@@ -14,28 +15,11 @@ function signToken(keyValue: string): string {
   return `${payload}.${signature}`;
 }
 
-// 速率限制：同一 IP 每分钟最多 20 次密钥验证（per-instance，内存存储，重启清零）
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 20;
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const state = rateLimitMap.get(ip);
-  if (!state || now >= state.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  if (state.count >= MAX_REQUESTS) return false;
-  state.count += 1;
-  return true;
-}
-
 export async function POST(request: Request) {
   try {
-    // 速率限制
+    // 持久化速率限制：同一 IP 每分钟最多 20 次密钥验证
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    if (!checkRateLimit(ip)) {
+    if (!(await checkRateLimit('verify_key', ip, 20, 60))) {
       return NextResponse.json({ error: '请求过于频繁，请1分钟后再试' }, { status: 429 });
     }
 
@@ -53,7 +37,12 @@ export async function POST(request: Request) {
       .is('used_by', null)
       .maybeSingle();
 
-    if (error || !data) {
+    if (error) {
+      console.error('验证密钥查询失败:', error.code, error.message);
+      return NextResponse.json({ error: '验证服务配置异常，请联系管理员' }, { status: 500 });
+    }
+
+    if (!data) {
       return NextResponse.json({ error: '密钥无效或已被使用' }, { status: 403 });
     }
 

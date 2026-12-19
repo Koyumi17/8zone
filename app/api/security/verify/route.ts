@@ -1,28 +1,9 @@
-import { getSupabaseAdmin, getSecuritySalt } from '@/lib/supabase-admin';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { generateSecuritySalt, hashSecurityPassword, verifySecurityPassword } from '@/lib/security-password';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
 
 const supabaseAdmin = getSupabaseAdmin();
-
-// 速率限制：同一用户每分钟最多 10 次验证
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 10;
-
-async function hashPasswordServer(password: string): Promise<string> {
-  const salt = getSecuritySalt();
-  const encoder = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw', encoder.encode(password),
-    { name: 'PBKDF2' }, false, ['deriveBits']
-  );
-  const derived = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: encoder.encode(salt), iterations: 100_000, hash: 'SHA-256' },
-    keyMaterial, 256
-  );
-  return Array.from(new Uint8Array(derived))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 export async function POST(request: Request) {
   try {
@@ -36,22 +17,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '认证失败' }, { status: 401 });
     }
 
-    // 速率限制（按用户）
-    const now = Date.now();
-    const userId = user.id;
-    const state = rateLimitMap.get(userId);
-    if (state && now < state.resetAt && state.count >= MAX_REQUESTS) {
+    // 持久化速率限制：同一用户每分钟最多 10 次验证
+    if (!(await checkRateLimit('security_verify', user.id, 10, 60))) {
       return NextResponse.json({ error: '验证过于频繁，请1分钟后再试' }, { status: 429 });
-    }
-    if (!state || now >= state.resetAt) {
-      rateLimitMap.set(userId, { count: 1, resetAt: now + WINDOW_MS });
-    } else {
-      state.count += 1;
-    }
-    if (rateLimitMap.size > 10000) {
-      for (const [k, v] of rateLimitMap) {
-        if (now >= v.resetAt) rateLimitMap.delete(k);
-      }
     }
 
     const { password } = await request.json();
@@ -61,7 +29,7 @@ export async function POST(request: Request) {
 
     const { data: profile, error } = await supabaseAdmin
       .from('profiles')
-      .select('security_password_hash')
+      .select('security_password_hash, security_password_salt')
       .eq('id', user.id)
       .single();
 
@@ -74,9 +42,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ verified: true });
     }
 
-    const inputHash = await hashPasswordServer(password);
-    if (inputHash !== profile.security_password_hash) {
+    const { valid, legacy } = await verifySecurityPassword(
+      password,
+      profile.security_password_hash,
+      profile.security_password_salt ?? null,
+    );
+    if (!valid) {
       return NextResponse.json({ verified: false, error: '密码错误' });
+    }
+
+    // 旧数据（全局盐）校验通过后，后台升级为每用户盐
+    if (legacy) {
+      const newSalt = generateSecuritySalt();
+      const newHash = await hashSecurityPassword(password, newSalt);
+      await supabaseAdmin
+        .from('profiles')
+        .update({ security_password_hash: newHash, security_password_salt: newSalt })
+        .eq('id', user.id);
     }
 
     return NextResponse.json({ verified: true });

@@ -31,6 +31,29 @@ async function requireWebmaster(request: NextRequest) {
   return { user };
 }
 
+// GET — 读取密钥列表（仅站长；客户端直连会被 RLS 拦住，统一走服务端）
+export async function GET(req: NextRequest) {
+  try {
+    const adminCheck = await requireWebmaster(req);
+    if ('error' in adminCheck) {
+      return NextResponse.json({ error: adminCheck.error }, { status: adminCheck.status });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('user_access_keys')
+      .select('*, profiles!used_by(username, last_ip)')
+      .order('key_value', { ascending: true });
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ keys: data || [] });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}
+
 // POST — 生成密钥（仅站长）
 export async function POST(req: NextRequest) {
   try {

@@ -1,23 +1,8 @@
-import { getSupabaseAdmin, getSecuritySalt } from '@/lib/supabase-admin';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { verifySecurityPassword } from '@/lib/security-password';
 import { NextResponse } from 'next/server';
 
 const supabaseAdmin = getSupabaseAdmin();
-
-async function hashPasswordServer(password: string): Promise<string> {
-  const salt = getSecuritySalt();
-  const encoder = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw', encoder.encode(password),
-    { name: 'PBKDF2' }, false, ['deriveBits']
-  );
-  const derived = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: encoder.encode(salt), iterations: 100_000, hash: 'SHA-256' },
-    keyMaterial, 256
-  );
-  return Array.from(new Uint8Array(derived))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 export async function POST(request: Request) {
   try {
@@ -38,7 +23,7 @@ export async function POST(request: Request) {
     // 查询用户是否设置了二级密码
     const { data: profile } = await supabaseAdmin
       .from('profiles')
-      .select('security_password_hash')
+      .select('security_password_hash, security_password_salt')
       .eq('id', user.id)
       .single();
 
@@ -47,8 +32,12 @@ export async function POST(request: Request) {
       if (!securityPassword) {
         return NextResponse.json({ error: '需要二级安全密码验证' }, { status: 403 });
       }
-      const inputHash = await hashPasswordServer(securityPassword);
-      if (inputHash !== profile.security_password_hash) {
+      const { valid } = await verifySecurityPassword(
+        securityPassword,
+        profile.security_password_hash,
+        profile.security_password_salt ?? null,
+      );
+      if (!valid) {
         return NextResponse.json({ error: '二级安全密码错误' }, { status: 403 });
       }
     }

@@ -94,7 +94,7 @@ export default function ReviewPage() {
   if (!isReviewer) return null;
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-24">
+    <div className="page-shell">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
       <h1 className="font-[family-name:var(--font-heading)] text-[36px] font-normal tracking-[-0.02em] leading-[1.1] mb-6" style={{ color: 'var(--color-ink)' }}>内容审核</h1>
 
@@ -127,7 +127,7 @@ export default function ReviewPage() {
         <div className="space-y-4">
           {posts.map((post) => (
             <div key={post.id} className="rounded-xl p-6" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
-              <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-3" style={{ color: 'var(--color-ink)' }}>{post.title}</h2>
+              <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-bold mb-3" style={{ color: 'var(--color-ink)' }}>{post.title}</h2>
               {post.privacy_type === 'key_protected' && !post.reviewer_id && !verifiedKeys.has(post.id) ? (
                 <div className="mb-4">
                   <p className="text-[20px] mb-3 font-medium" style={{ color: '#D97757' }}>需输入密钥方可审核</p>

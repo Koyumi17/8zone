@@ -155,7 +155,7 @@ export default function EditPostPage() {
   if (loading) return <p className="text-center py-8 text-[16px]" style={{ color: 'var(--color-muted)' }}>加载中...</p>;
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+    <div className="page-shell page-shell--narrow">
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[16px] sm:text-[20px] inline-block mb-6 sm:mb-8 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
       <h1 className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[36px] md:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] mb-8 sm:mb-10" style={{ color: 'var(--color-ink)' }}>编辑帖子</h1>
 

@@ -1,10 +1,19 @@
 import { createClient } from '@/lib/supabase';
 
+type SecurityDialogs = {
+  confirm: (message: string, title?: string) => Promise<boolean>;
+  prompt: (
+    message: string,
+    title?: string,
+    options?: { inputType?: 'password' | 'textarea'; placeholder?: string },
+  ) => Promise<string | null>;
+};
+
 /**
- * 安全验证 — 通过 API route 检查密码状态及完成密码哈希比对
- * 密钥哈希不再暴露给客户端
+ * 安全验证 — 通过 API route 检查密码状态及完成密码哈希比对。
+ * 确认/输入弹窗由调用方注入（ConfirmModal），密码输入已遮罩，不再用 window.prompt（明文）。
  */
-export async function verifySecurityAction(userId: string): Promise<boolean> {
+export async function verifySecurityAction(userId: string, dialogs: SecurityDialogs): Promise<boolean> {
   const supabase = createClient();
 
   // 通过 API 检查是否设置了二级密码（不暴露哈希）
@@ -23,14 +32,14 @@ export async function verifySecurityAction(userId: string): Promise<boolean> {
 
     if (!sData.hasPassword) {
       // 未设置二级密码 — 简单确认
-      return window.confirm('确定要执行此操作吗？');
+      return dialogs.confirm('确定要执行此操作吗？');
     }
   } catch {
     alert('无法获取安全信息');
     return false;
   }
 
-  const input = window.prompt('此项操作需要验证二级安全密码，请输入：');
+  const input = await dialogs.prompt('此项操作需要验证二级安全密码，请输入：', '安全验证', { inputType: 'password' });
   if (input === null) return false;
 
   // 通过服务端 API 验证密码

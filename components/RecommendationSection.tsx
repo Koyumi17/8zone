@@ -3,145 +3,271 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
-import type { Profile } from '@/lib/database.types';
-import ContentCard, { type CardItem } from './ContentCard';
-import FadeContent from './animations/FadeContent';
 
-function SectionHeading({ label, title }: { label: string; title: string }) {
+type FeedItem = {
+  type: 'post' | 'download';
+  id: number;
+  title?: string;
+  content?: string;
+  file_name?: string;
+  file_url?: string;
+  created_at: string;
+  author_id?: string;
+  author_username?: string;
+  score?: number;
+  privacy_type?: string;
+  tags?: { id: number; name: string; is_admin_only: boolean }[];
+};
+
+type Tag = { id: number; name: string; is_admin_only: boolean };
+
+type PostRow = {
+  id: number;
+  title: string | null;
+  content: string | null;
+  created_at: string;
+  privacy_type?: string | null;
+  author?: { username?: string | null } | null;
+  post_tags?: { tags?: Tag | null }[] | null;
+  post_votes?: { vote_value: number }[] | null;
+};
+
+type DownloadRow = {
+  id: number;
+  file_name: string | null;
+  file_url: string | null;
+  created_at: string;
+  download_tags?: { tags?: Tag | null }[] | null;
+};
+
+function tagsOf(rows: { tags?: Tag | null }[] | null | undefined): Tag[] {
+  return (rows ?? []).map((row) => row.tags).filter((tag): tag is Tag => Boolean(tag));
+}
+
+function formatDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+function FeedRow({ item }: { item: FeedItem }) {
+  const isPost = item.type === 'post';
+  const title = isPost ? item.title || '无标题' : item.file_name || '未命名文件';
+  const locked = isPost && item.privacy_type === 'key_protected';
+  const raw = isPost && !locked ? (item.content ?? '').replace(/\s+/g, ' ').trim() : '';
+  const excerpt = locked ? '输入密钥方可阅读' : raw.length > 110 ? `${raw.slice(0, 110)}…` : raw;
+
+  const body = (
+    <>
+      <div className="feed-meta">
+        <span
+          className="feed-kind"
+          style={{ color: isPost ? 'var(--color-accent-hover)' : 'var(--color-info-text)' }}
+        >
+          {isPost ? '帖子' : '下载'}
+        </span>
+        <span>{formatDate(item.created_at)}</span>
+        {isPost && item.author_username && <span>· {item.author_username}</span>}
+      </div>
+      <h3 className="feed-title">{title}</h3>
+      {excerpt && (
+        <p className="feed-excerpt" style={locked ? { color: 'var(--color-accent-hover)' } : undefined}>
+          {excerpt}
+        </p>
+      )}
+      {item.tags && item.tags.length > 0 && (
+        <div className="feed-tags">
+          {item.tags.map((t) => (
+            <span key={t.id} style={{ color: t.is_admin_only ? 'var(--color-error)' : 'var(--color-muted)' }}>
+              #{t.name}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  if (isPost) {
+    return (
+      <li className="feed-item">
+        <Link href={`/forum/${item.id}`} className="feed-link">{body}</Link>
+      </li>
+    );
+  }
+
+  if (!item.file_url) return null;
+
   return (
-    <div className="mb-10">
-      <span className="font-[family-name:var(--font-heading)] text-[20px] font-medium tracking-[0.15em] uppercase" style={{ color: 'var(--color-accent)' }}>
-        {label}
-      </span>
-      <Link href="/forum" className="group inline-block mt-2">
-        <h2 className="font-[family-name:var(--font-heading)] text-[36px] sm:text-[48px] font-normal tracking-[-0.02em] leading-[1.1] transition-colors duration-200 group-hover:opacity-70" style={{ color: 'var(--color-ink)' }}>
-          {title}
-        </h2>
-      </Link>
+    <li className="feed-item">
+      <a href={item.file_url} target="_blank" rel="noopener noreferrer" className="feed-link">{body}</a>
+    </li>
+  );
+}
+
+function FeedSkeleton({ rows }: { rows: number }) {
+  return (
+    <div aria-hidden="true">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="animate-pulse border-b px-1 py-5" style={{ borderColor: 'var(--color-hairline)' }}>
+          <div className="h-2.5 w-24 rounded-sm" style={{ background: 'var(--color-hairline)' }} />
+          <div className="mt-3 h-5 w-2/3 rounded-sm" style={{ background: 'var(--color-surface)' }} />
+          <div className="mt-3 h-3 w-full rounded-sm" style={{ background: 'var(--color-surface)' }} />
+        </div>
+      ))}
     </div>
   );
 }
 
-function SkeletonCard() {
+function HotSkeleton({ rows }: { rows: number }) {
   return (
-    <div className="rounded-xl p-8 animate-pulse h-full" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-hairline)' }}>
-      <div className="h-3 w-16 rounded mb-5" style={{ background: 'var(--color-hairline)' }} />
-      <div className="h-7 w-3/4 rounded mb-3" style={{ background: 'var(--color-hairline)' }} />
-      <div className="space-y-2 mb-6">
-        <div className="h-4 w-full rounded" style={{ background: 'var(--color-canvas)' }} />
-        <div className="h-4 w-2/3 rounded" style={{ background: 'var(--color-canvas)' }} />
-      </div>
-      <div className="flex gap-4 pt-4" style={{ borderTop: '1px solid var(--color-hairline)' }}>
-        <div className="h-3 w-16 rounded" style={{ background: 'var(--color-hairline)' }} />
-        <div className="h-3 w-24 rounded" style={{ background: 'var(--color-hairline)' }} />
-      </div>
+    <div aria-hidden="true">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex animate-pulse items-baseline gap-3 border-b py-4" style={{ borderColor: 'var(--color-hairline)' }}>
+          <div className="h-5 w-6 rounded-sm" style={{ background: 'var(--color-hairline)' }} />
+          <div className="flex-1">
+            <div className="h-4 w-4/5 rounded-sm" style={{ background: 'var(--color-surface)' }} />
+            <div className="mt-2 h-2.5 w-24 rounded-sm" style={{ background: 'var(--color-hairline)' }} />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
 export default function RecommendationSection() {
-  const [recentItems, setRecentItems] = useState<CardItem[]>([]);
-  const [hotItems, setHotItems] = useState<CardItem[]>([]);
+  const [recentItems, setRecentItems] = useState<FeedItem[]>([]);
+  const [hotItems, setHotItems] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const supabase = createClient();
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchAll = async () => {
       try {
+        // 帖子、作者、标签、票数一次从 Supabase 取回，避免 4 轮串行请求。
         const [postsRes, downloadsRes] = await Promise.all([
-          supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').in('privacy_type', ['public', 'key_protected']).order('created_at', { ascending: false }).limit(6),
-          supabase.from('downloads').select('id, file_name, file_url, created_at').order('created_at', { ascending: false }).limit(6),
+          supabase
+            .from('forum_posts')
+            .select('id, title, content, created_at, privacy_type, author:profiles!forum_posts_author_id_fkey(username), post_tags(tags(id, name, is_admin_only)), post_votes(vote_value)')
+            .eq('status', 'approved')
+            .in('privacy_type', ['public', 'key_protected'])
+            .order('created_at', { ascending: false })
+            .limit(100),
+          supabase
+            .from('downloads')
+            .select('id, file_name, file_url, created_at, download_tags(tags(id, name, is_admin_only))')
+            .order('created_at', { ascending: false })
+            .limit(6),
         ]);
-        const authorIds = [...new Set(postsRes.data?.map((p) => p.author_id) ?? [])];
-        const postIds = postsRes.data?.map(p => p.id) ?? [];
-        const downloadIds = downloadsRes.data?.map(d => d.id) ?? [];
-        const [profilesRes, tagsRes, dlTagsRes] = await Promise.all([
-          authorIds.length > 0 ? supabase.from('profiles').select('id, username').in('id', authorIds) : Promise.resolve({ data: [] }),
-          postIds.length > 0 ? supabase.from('post_tags').select('post_id, tags!inner(id, name, is_admin_only)').in('post_id', postIds) : Promise.resolve({ data: [] }),
-          downloadIds.length > 0 ? supabase.from('download_tags').select('download_id, tags!inner(id, name, is_admin_only)').in('download_id', downloadIds) : Promise.resolve({ data: [] }),
-        ]);
-        const usernameMap = new Map<string, string>();
-        (profilesRes.data || []).forEach((p: any) => usernameMap.set(p.id, p.username));
-        const tagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
-        (tagsRes.data || []).forEach((r: any) => {
-          if (!tagMap.has(r.post_id)) tagMap.set(r.post_id, []);
-          tagMap.get(r.post_id)!.push(r.tags);
-        });
-        const dlTagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
-        (dlTagsRes.data || []).forEach((r: any) => {
-          if (!dlTagMap.has(r.download_id)) dlTagMap.set(r.download_id, []);
-          dlTagMap.get(r.download_id)!.push(r.tags);
-        });
+        if (postsRes.error) throw postsRes.error;
+        if (downloadsRes.error) throw downloadsRes.error;
+        if (cancelled) return;
 
-        const recentPosts: CardItem[] = (postsRes.data ?? []).map((p) => ({ type: 'post' as const, id: p.id, title: p.title, content: p.content, created_at: p.created_at, author_id: p.author_id, author_username: usernameMap.get(p.author_id) ?? '未知用户', privacy_type: p.privacy_type, tags: tagMap.get(p.id) || [] }));
-        const recentDownloads: CardItem[] = (downloadsRes.data ?? []).map((d) => ({ type: 'download' as const, id: d.id, file_name: d.file_name, file_url: d.file_url, created_at: d.created_at, tags: dlTagMap.get(d.id) || [] }));
-        const merged = [...recentPosts, ...recentDownloads].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 6);
-        setRecentItems(merged);
+        const posts = (postsRes.data ?? []) as unknown as PostRow[];
+        const downloads = (downloadsRes.data ?? []) as unknown as DownloadRow[];
 
-        const { data: allPosts } = await supabase.from('forum_posts').select('id, title, content, created_at, author_id, privacy_type').eq('status', 'approved').in('privacy_type', ['public', 'key_protected']).order('created_at', { ascending: false }).limit(100);
-        if (allPosts && allPosts.length > 0) {
-          const postIds = allPosts.map((p) => p.id);
-          const { data: allVotes } = await supabase.from('post_votes').select('post_id, vote_value').in('post_id', postIds);
-          const scoreMap = new Map<number, number>();
-          allVotes?.forEach((v) => { scoreMap.set(v.post_id, (scoreMap.get(v.post_id) ?? 0) + v.vote_value); });
-          const hotAuthorIds = [...new Set(allPosts.map((p) => p.author_id))];
-          const { data: hotProfiles } = hotAuthorIds.length > 0 ? await supabase.from('profiles').select('id, username').in('id', hotAuthorIds) : { data: [] };
-          const hotUsernameMap = new Map<string, string>();
-          hotProfiles?.forEach((p) => hotUsernameMap.set(p.id, p.username));
-          const hotTagMap = new Map<number, { id: number; name: string; is_admin_only: boolean }[]>();
-          const { data: hotTags } = await supabase.from('post_tags').select('post_id, tags!inner(id, name, is_admin_only)').in('post_id', postIds);
-          (hotTags || []).forEach((r: any) => {
-            if (!hotTagMap.has(r.post_id)) hotTagMap.set(r.post_id, []);
-            hotTagMap.get(r.post_id)!.push(r.tags);
-          });
-          const hotPosts: CardItem[] = allPosts.map((p) => ({ type: 'post' as const, id: p.id, title: p.title, content: p.content, created_at: p.created_at, author_id: p.author_id, author_username: hotUsernameMap.get(p.author_id) ?? '未知用户', score: scoreMap.get(p.id) ?? 0, privacy_type: p.privacy_type, tags: hotTagMap.get(p.id) || [] })).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 3);
-          setHotItems(hotPosts);
-        }
-      } catch (err) { console.error('推荐模块加载失败:', err); }
-      finally { setLoading(false); }
+        const allPosts: FeedItem[] = posts.map((p) => ({
+          type: 'post' as const,
+          id: p.id,
+          title: p.title ?? undefined,
+          content: p.content ?? undefined,
+          created_at: p.created_at,
+          author_username: p.author?.username ?? '未知用户',
+          privacy_type: p.privacy_type ?? undefined,
+          tags: tagsOf(p.post_tags),
+          score: (p.post_votes ?? []).reduce((sum, vote) => sum + vote.vote_value, 0),
+        }));
+        const recentDownloads: FeedItem[] = downloads.map((d) => ({
+          type: 'download' as const,
+          id: d.id,
+          file_name: d.file_name ?? undefined,
+          file_url: d.file_url ?? undefined,
+          created_at: d.created_at,
+          tags: tagsOf(d.download_tags),
+        }));
+
+        const recentItems = [...allPosts, ...recentDownloads]
+          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+          .slice(0, 6);
+        const hotItems = [...allPosts]
+          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+          .slice(0, 3);
+
+        setRecentItems(recentItems);
+        setHotItems(hotItems);
+      } catch (err) {
+        console.error('推荐模块加载失败:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
     fetchAll();
+    return () => { cancelled = true; };
   }, [supabase]);
 
   return (
-    <section className="py-24 sm:py-32" style={{ background: 'var(--color-surface)' }}>
-      <div className="max-w-6xl mx-auto px-6">
-        {/* 最新内容 */}
-        <div className="mb-24">
-          <SectionHeading label="Recent" title="最新内容" />
-          <FadeContent>
-          {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
-            </div>
-          ) : recentItems.length === 0 ? (
-            <p className="text-center py-20" style={{ color: 'var(--color-muted)' }}>还没有内容，敬请期待</p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {recentItems.map((item) => <ContentCard key={`${item.type}-${item.id}`} item={item} />)}
-            </div>
-          )}
-          </FadeContent>
+    <section className="wiki-recommend" aria-label="内容推荐">
+      {/* 最新内容（主列） */}
+      <div className="wiki-recommend-main min-w-0">
+        <div className="wiki-section-head">
+          <div>
+            <p className="wiki-eyebrow">Latest</p>
+            <h2 className="wiki-section-title">最新内容</h2>
+          </div>
+          <Link href="/forum" className="wiki-more">全部帖子 →</Link>
         </div>
-
-        {/* 热门推荐 */}
-        <div>
-          <SectionHeading label="Popular" title="热门推荐" />
-          <FadeContent delay={0.1}>
-          {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {Array.from({ length: 3 }).map((_, i) => <SkeletonCard key={i} />)}
-            </div>
-          ) : hotItems.length === 0 ? (
-            <p className="text-center py-20" style={{ color: 'var(--color-muted)' }}>还没有热门帖子</p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {hotItems.map((item) => <ContentCard key={`hot-${item.id}`} item={item} />)}
-            </div>
-          )}
-          </FadeContent>
-        </div>
+        {loading ? (
+          <FeedSkeleton rows={5} />
+        ) : recentItems.length === 0 ? (
+          <p className="feed-empty">还没有内容，敬请期待。</p>
+        ) : (
+          <ul className="feed-list">
+            {recentItems.map((item) => (
+              <FeedRow key={`${item.type}-${item.id}`} item={item} />
+            ))}
+          </ul>
+        )}
       </div>
+
+      {/* 热门推荐（侧列） */}
+      <aside className="wiki-recommend-side min-w-0" aria-label="热门推荐">
+        <div className="wiki-section-head">
+          <div>
+            <p className="wiki-eyebrow">Popular</p>
+            <h2 className="wiki-section-title">热门推荐</h2>
+          </div>
+        </div>
+        {loading ? (
+          <HotSkeleton rows={3} />
+        ) : hotItems.length === 0 ? (
+          <p className="feed-empty">还没有热门帖子。</p>
+        ) : (
+          <ol className="hot-list">
+            {hotItems.map((item, index) => (
+              <li key={`hot-${item.id}`} className="hot-item">
+                <Link href={`/forum/${item.id}`} className="hot-link">
+                  <span className="hot-rank" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="hot-title">{item.title || '无标题'}</span>
+                    <span className="hot-meta">
+                      {item.author_username ?? '未知用户'}
+                      {item.score ? ` · +${item.score}` : ''}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <div className="wiki-note">
+          <p className="wiki-eyebrow">About</p>
+          <p>
+            这里是 8zone 的公开创作档案。要参与讨论，请<Link href="/forum">进入论坛</Link>；想看最新通知，请前往<Link href="/dungeon?pinned=true">全站公告</Link>。
+          </p>
+        </div>
+      </aside>
     </section>
   );
 }

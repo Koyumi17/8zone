@@ -36,7 +36,7 @@ export default function UserProfilePage() {
   const roleInfo = getRoleStyle(profile.role, profile.username);
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-12 relative">
+    <div className="page-shell page-shell--narrow relative">
       {/* 返回按钮 */}
       <button onClick={() => router.back()} className="font-[family-name:var(--font-heading)] text-[20px] inline-block mb-6 transition-colors duration-200 hover:opacity-70" style={{ color: 'var(--color-muted)' }}>返回</button>
 
@@ -67,7 +67,7 @@ export default function UserProfilePage() {
       <div className="space-y-6">
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}><div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>用户名</div><div className="text-xl font-medium" style={{ color: 'var(--color-ink)' }}>{profile.username}</div></div>
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}><div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>权限</div><div className="text-xl font-medium" style={{ color: roleInfo.color }}>{roleInfo.label}</div></div>
-        <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}><div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>简介</div><div className="text-xl font-medium" style={{ color: 'var(--color-ink)' }}>{profile.bio || '一名8班学生'}</div></div>
+        <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}><div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>简介</div><div className="text-xl font-medium" style={{ color: 'var(--color-ink)' }}>{profile.bio || '还没有填写简介'}</div></div>
         <div className="pb-3" style={{ borderBottom: '1px solid var(--color-hairline)' }}><div className="text-sm mb-1" style={{ color: 'var(--color-muted)' }}>注册时间</div><div className="text-xl font-medium" style={{ color: 'var(--color-ink)' }}>{new Date(profile.created_at).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })}</div></div>
       </div>
     </div>

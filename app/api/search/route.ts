@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
 
 const supabase = createClient(
@@ -6,32 +7,10 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
-// 速率限制：同一 IP 每分钟最多 30 次搜索（per-instance，内存存储，重启清零）
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 30;
-
 export async function POST(request: Request) {
   try {
-    // 速率限制
+    // 持久化速率限制：同一 IP 每分钟最多 30 次搜索
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    const now = Date.now();
-    const state = rateLimitMap.get(ip);
-    if (state && now < state.resetAt && state.count >= MAX_REQUESTS) {
-      return NextResponse.json({ error: '请求过于频繁，请1分钟后再试' }, { status: 429 });
-    }
-    if (!state || now >= state.resetAt) {
-      rateLimitMap.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-    } else {
-      state.count += 1;
-    }
-    // 定期清理
-    if (rateLimitMap.size > 10000) {
-      for (const [k, v] of rateLimitMap) {
-        if (now >= v.resetAt) rateLimitMap.delete(k);
-      }
-    }
-
     const { query } = await request.json();
     if (!query) {
       return NextResponse.json({ results: [] });
@@ -39,11 +18,12 @@ export async function POST(request: Request) {
 
     const searchTerm = query.trim();
 
-    // 并行搜索三个表
-    const [postsRes, downloadsRes, profilesRes] = await Promise.all([
+    // 限流检查与三个表的搜索同时发出；作者通过外键内嵌在帖子结果里，不再单独查一轮。
+    const [allowed, postsRes, downloadsRes, profilesRes] = await Promise.all([
+      checkRateLimit('search', ip, 30, 60),
       supabase
         .from('forum_posts')
-        .select('id, title, content, created_at, author_id')
+        .select('id, title, content, created_at, author:profiles!forum_posts_author_id_fkey(username)')
         .or(`title.ilike.%${searchTerm}%,content.ilike.%${searchTerm}%`)
         .eq('status', 'approved')
         .limit(20),
@@ -59,16 +39,8 @@ export async function POST(request: Request) {
         .ilike('username', `%${searchTerm}%`)
         .limit(20),
     ]);
-
-    // 收集作者信息
-    const authorIds = postsRes.data?.map((p: any) => p.author_id) || [];
-    let authorMap = new Map<string, string>();
-    if (authorIds.length > 0) {
-      const { data: authors } = await supabase
-        .from('profiles')
-        .select('id, username')
-        .in('id', authorIds);
-      authors?.forEach((a: any) => authorMap.set(a.id, a.username));
+    if (!allowed) {
+      return NextResponse.json({ error: '请求过于频繁，请1分钟后再试' }, { status: 429 });
     }
 
     // 构建统一结果
@@ -80,7 +52,7 @@ export async function POST(request: Request) {
         description: p.content?.slice(0, 100) + (p.content?.length > 100 ? '...' : ''),
         url: `/forum/${p.id}`,
         created_at: p.created_at,
-        author: authorMap.get(p.author_id) || '未知用户',
+        author: p.author?.username || '未知用户',
       })) || []),
       ...(downloadsRes.data?.map((d: any) => ({
         id: `download-${d.id}`,
@@ -94,7 +66,7 @@ export async function POST(request: Request) {
         id: `user-${u.id}`,
         type: 'user' as const,
         title: u.username,
-        description: u.bio || '一名8班学生',   // 实时读取简介
+        description: u.bio || '还没有填写简介',   // 实时读取简介
         url: `/profile/${u.id}`,
         created_at: u.created_at,
         avatar_url: u.avatar_url,
