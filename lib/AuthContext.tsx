@@ -68,21 +68,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const supabase = useMemo(() => createClient(), []);
   const mountedRef = useRef(true);
   const recoveringRef = useRef(false); // 防止 SIGNED_OUT → 恢复 → 再次 SIGNED_OUT 的死循环
+  const profileRequestRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
+  const activeUserIdRef = useRef<string | null>(null);
 
-  const fetchProfile = useCallback(async (_userId: string) => {
-    try {
-      const response = await fetchForViewer('/api/me/identity');
-      if (!response.ok) return;
-      const data = (await response.json()) as { profile?: Profile };
-      if (data.profile && mountedRef.current) setProfile(data.profile);
-    } catch (error) {
-      console.error('个人身份加载失败:', error);
-    }
+  const fetchProfile = useCallback((userId: string) => {
+    // 初始化和 onAuthStateChange 可能同时触发，同一用户的身份请求合并成一次。
+    const pending = profileRequestRef.current;
+    if (pending?.userId === userId) return pending.promise;
+    const promise = (async () => {
+      try {
+        const response = await fetchForViewer('/api/me/identity');
+        if (!response.ok) return;
+        const data = (await response.json()) as { profile?: Profile };
+        if (data.profile && mountedRef.current && activeUserIdRef.current === userId) setProfile(data.profile);
+      } catch (error) {
+        console.error('个人身份加载失败:', error);
+      }
+    })();
+    profileRequestRef.current = { userId, promise };
+    void promise.finally(() => {
+      if (profileRequestRef.current?.promise === promise) profileRequestRef.current = null;
+    });
+    return promise;
   }, []);
 
   const refresh = useCallback(async () => {
     const user = await getUserWithFallback(supabase, 2);
     if (!mountedRef.current) return;
+    activeUserIdRef.current = user?.id ?? null;
     setUser(user ?? null);
     if (user) {
       await fetchProfile(user.id);
@@ -96,12 +109,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     mountedRef.current = true;
 
     const init = async () => {
+      // 先用本地会话点亮用户状态，不必等 Auth 服务往返；服务端 API 仍会验证 token。
+      let sessionUser: User | null = null;
+      let accessToken: string | null = null;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        sessionUser = session?.user ?? null;
+        accessToken = session?.access_token ?? null;
+      } catch {
+        // getUserWithFallback 会继续处理
+      }
+      if (!mountedRef.current) return;
+      let profilePromise: Promise<void> | null = null;
+      if (sessionUser) {
+        activeUserIdRef.current = sessionUser.id;
+        setUser(sessionUser);
+        profilePromise = fetchProfile(sessionUser.id);
+      }
+
+      // 本项目使用非对称签名的 JWT：getClaims 会用本地 WebCrypto 验签，只拉取公钥，
+      // 不会像 getUser 那样占着 Supabase 的 auth 锁，登录后的首个业务请求能立刻出发。
+      if (sessionUser && accessToken) {
+        try {
+          const { data, error } = await supabase.auth.getClaims(accessToken);
+          if (!error && data?.claims?.sub === sessionUser.id) {
+            if (profilePromise) await profilePromise;
+            if (mountedRef.current) setLoading(false);
+            return;
+          }
+        } catch {
+          // 本地验签失败（过期、旧 token、公钥拉取失败等）时走原来的 getUser 流程。
+        }
+      }
+
       const currentUser = await getUserWithFallback(supabase);
       if (!mountedRef.current) return;
       if (currentUser) {
+        activeUserIdRef.current = currentUser.id;
         setUser(currentUser);
-        await fetchProfile(currentUser.id);
+        if (profilePromise && sessionUser?.id === currentUser.id) {
+          await profilePromise;
+        } else {
+          await fetchProfile(currentUser.id);
+        }
       } else {
+        activeUserIdRef.current = null;
         setUser(null);
         setProfile(null);
       }
@@ -112,8 +164,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (!mountedRef.current) return;
       if (session?.user) {
+        activeUserIdRef.current = session.user.id;
         setUser(session.user);
-        fetchProfile(session.user.id);
+        void fetchProfile(session.user.id);
         return;
       }
 
@@ -124,9 +177,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const recovered = await getUserWithFallback(supabase);
         if (!mountedRef.current) return;
         if (recovered) {
+          activeUserIdRef.current = recovered.id;
           setUser(recovered);
-          fetchProfile(recovered.id);
+          void fetchProfile(recovered.id);
         } else {
+          activeUserIdRef.current = null;
           setUser(null);
           setProfile(null);
         }
@@ -135,6 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       // site_access 也不在了 → 真正退出
+      activeUserIdRef.current = null;
       setUser(null);
       setProfile(null);
     });

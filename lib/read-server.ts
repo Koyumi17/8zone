@@ -14,7 +14,12 @@ export function createReadClient(accessToken?: string | null): SupabaseClient {
   });
 }
 
-export type Reader = { supabase: SupabaseClient; user: User | null };
+export type ReaderUser = Pick<User, 'id'>;
+export type Reader = { supabase: SupabaseClient; user: ReaderUser | null };
+
+// 用一个常驻客户端验签，让 SDK 自带的公钥（JWKS）缓存能跨请求生效；
+// 每个请求的 RLS 查询仍然各自使用带该用户 token 的独立 client。
+let tokenVerifier: SupabaseClient | null = null;
 
 /**
  * 匿名请求用匿名 client；带有效 Bearer token 的请求用该用户的身份查询。
@@ -27,8 +32,13 @@ export async function getReader(request: Request): Promise<Reader> {
 
   const authed = createReadClient(token);
   try {
-    const { data: { user }, error } = await authed.auth.getUser(token);
-    if (!error && user) return { supabase: authed, user };
+    // 项目使用非对称签名，getClaims 在本地校验签名和过期时间，省掉一次 Auth 网络往返。
+    // 对称签名项目会自动退回远程校验；token 无效时仍按匿名请求处理。
+    tokenVerifier ??= createReadClient();
+    const { data, error } = await tokenVerifier.auth.getClaims(token);
+    if (!error && data?.claims.sub && data.claims.role === 'authenticated') {
+      return { supabase: authed, user: { id: data.claims.sub } };
+    }
   } catch {
     // fall through to anonymous
   }

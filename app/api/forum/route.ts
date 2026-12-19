@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { cachedRead, createReadClient, getReader, privateCacheHeaders, publicCacheHeaders } from '@/lib/read-server';
+import { cachedRead, createReadClient, getReader, privateCacheHeaders, publicCacheHeaders, type ReaderUser } from '@/lib/read-server';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { User } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,14 +41,19 @@ async function loadBoards(): Promise<Board[]> {
 
 async function loadForumPage(
   supabase: SupabaseClient,
-  user: User | null,
+  user: ReaderUser | null,
   page: number,
   boardSlug: string,
   activeTag: string | null,
 ) {
-  const boards = await cachedRead('forum:boards:v1', 60_000, loadBoards);
-  const board = boardSlug ? boards.find((b) => b.slug === boardSlug) ?? null : null;
-  if (boardSlug && !board) return { posts: [], hasMore: false, boards };
+  const boardsPromise = cachedRead('forum:boards:v1', 60_000, loadBoards);
+  let boardId: number | undefined;
+  if (boardSlug) {
+    const boards = await boardsPromise;
+    const board = boards.find((b) => b.slug === boardSlug);
+    if (!board) return { posts: [], hasMore: false, boards };
+    boardId = board.id;
+  }
 
   const from = page * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
@@ -67,9 +71,10 @@ async function loadForumPage(
     query = query.eq('status', 'approved');
     query = query.or('privacy_type.eq.public,privacy_type.eq.key_protected');
   }
-  if (board) query = query.eq('board_id', board.id);
+  if (boardId !== undefined) query = query.eq('board_id', boardId);
 
-  const { data, error } = await query;
+  // 版块列表不会影响帖子筛选；没有指定版块时两件事可以并行查。
+  const [{ data, error }, boards] = await Promise.all([query, boardsPromise]);
   if (error) throw error;
 
   let posts: ForumPost[] = ((data ?? []) as unknown as PostRow[]).map(({ author, post_tags, ...post }) => ({

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ReaderUser } from '@/lib/read-server';
 import {
   cachedRead,
   createReadClient,
@@ -65,7 +66,7 @@ async function loadBoards(): Promise<Board[]> {
   return (data ?? []) as Board[];
 }
 
-async function loadDetail(supabase: SupabaseClient, user: User | null, id: number): Promise<DetailResult> {
+async function loadDetail(supabase: SupabaseClient, user: ReaderUser | null, id: number): Promise<DetailResult> {
   const [postResult, boards, roleResult] = await Promise.all([
     supabase.from('forum_posts').select(POST_FIELDS).eq('id', id).maybeSingle(),
     cachedRead('forum:boards:v1', 60_000, loadBoards),

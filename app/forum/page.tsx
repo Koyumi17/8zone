@@ -60,8 +60,11 @@ function ForumContent() {
   const activeTag = searchParams.get('tag');
   const activeBoard = searchParams.get('board') || '';
   const supabase = createClient();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const cacheKey = `${user?.id ?? 'guest'}|${activeBoard}|${activeTag ?? ''}`;
+  // 本地会话拿到 user 后就可以开始请求；不必等资料和 Auth 校验都结束。
+  // 若最终确认是访客，user 会变回 null、cacheKey 变化，届时再按访客重取。
+  const canFetch = !authLoading || Boolean(user);
 
   const fetchPosts = useCallback(async (currentPage: number) => {
     const params = new URLSearchParams({ page: String(currentPage) });
@@ -85,6 +88,8 @@ function ForumContent() {
   }, [user?.id, activeTag, activeBoard]);
 
   useEffect(() => {
+    // 等 AuthContext 点亮用户（或确认访客）再请求，避免先用访客 key 发一次、再按用户 key 重请求。
+    if (!canFetch) return;
     let cancelled = false;
     const cached = forumListCache.get(cacheKey);
     if (cached) {
@@ -116,7 +121,7 @@ function ForumContent() {
     };
     loadInitial();
     return () => { cancelled = true; };
-  }, [fetchPosts, cacheKey]);
+  }, [canFetch, fetchPosts, cacheKey]);
 
   const loadMore = useCallback(async () => { if (loadingMore || !hasMore) return; setLoadingMore(true); const nextPage = page + 1; const result = await fetchPosts(nextPage); if (result.ok) { const merged = [...posts, ...result.data]; setPosts(merged); setHasMore(result.hasMore); setPage(nextPage); rememberForumList(cacheKey, { posts: merged, hasMore: result.hasMore, boards: result.boards.length > 0 ? result.boards : boards }); } else { setHasMore(false); } setLoadingMore(false); }, [loadingMore, hasMore, page, posts, boards, cacheKey, fetchPosts]);
 

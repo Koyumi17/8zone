@@ -1,18 +1,13 @@
-import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { getReader } from '@/lib/read-server';
 import { NextResponse } from 'next/server';
-
-const supabaseAdmin = getSupabaseAdmin();
 
 export async function GET(request: Request) {
   // 仅返回站长用户名（公开），UUID 仅对已认证用户返回
-  const authHeader = request.headers.get('authorization');
   let uuid = '';
 
-  if (authHeader?.startsWith('Bearer ')) {
-    const { data: { user } } = await supabaseAdmin.auth.getUser(authHeader.slice(7));
-    if (user) {
-      uuid = process.env.WEBMASTER_UUID || '';
-    }
+  const reader = await getReader(request);
+  if (reader.user) {
+    uuid = process.env.WEBMASTER_UUID || '';
   }
 
   return NextResponse.json({
