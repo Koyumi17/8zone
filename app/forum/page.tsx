@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
-import { fetchForViewer } from '@/lib/read-api-client';
+import { fetchForViewer, prefetchForumDetail } from '@/lib/read-api-client';
 import { useAuth } from '@/lib/AuthContext';
 import AnimatedList from '@/components/animations/AnimatedList';
 import UserAvatar from '@/components/UserAvatar';
@@ -175,7 +175,7 @@ function ForumContent() {
       ) : (
         <AnimatedList className="space-y-3 card-list">
           {posts.map((post) => (
-            <div key={post.id} onClick={() => router.push(`/forum/${post.id}`)} className="block p-4 sm:p-6 card-lift cursor-pointer" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
+            <div key={post.id} onClick={() => router.push(`/forum/${post.id}`)} onMouseEnter={() => { prefetchForumDetail(post.id); router.prefetch(`/forum/${post.id}`); }} onTouchStart={() => { prefetchForumDetail(post.id); router.prefetch(`/forum/${post.id}`); }} className="block p-4 sm:p-6 card-lift cursor-pointer" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
               <h2 className="font-[family-name:var(--font-heading)] text-[20px] sm:text-[24px] font-bold tracking-[-0.01em] leading-[1.25] mb-2 flex flex-wrap items-center gap-2" style={{ color: 'var(--color-ink)', pointerEvents: 'none' }}>
                 {post.is_pinned && <span className="text-[14px] sm:text-[18px] px-1.5 py-0.5 font-medium flex-shrink-0" style={{ color: 'white', background: 'var(--color-accent)' }}>置顶</span>}
                 <span>{post.title}</span>

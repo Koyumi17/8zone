@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
+import { fetchForumDetail } from '@/lib/read-api-client';
 import { sendNotification } from '@/lib/notifications';
 import { useVerifySecurity } from '@/lib/useVerifySecurity';
 import { useAuth } from '@/lib/AuthContext';
@@ -50,78 +51,48 @@ export default function PostDetailPage() {
   };
   const toggleReplies = (parentId: number) => setExpandedParents(prev => { const n = new Set(prev); n.has(parentId) ? n.delete(parentId) : n.add(parentId); return n; });
   const toggleComment = (commentId: number) => setExpandedComments(prev => { const n = new Set(prev); n.has(commentId) ? n.delete(commentId) : n.add(commentId); return n; });
-  const { user, profile: currentProfile } = useAuth(); const isAdmin = currentProfile?.role === 'admin';
+  const { user, profile: currentProfile, loading: authLoading } = useAuth(); const isAdmin = currentProfile?.role === 'admin';
   const currentUserId = user?.id; const currentUsername = currentProfile?.username || null; const currentAvatar = currentProfile?.avatar_url || null;
   const supabase = createClient(); const postId = params.id;
 
   useEffect(() => {
-    const fetchBoards = async () => {
-      const { data } = await supabase.from('forum_boards').select('id, name, slug').order('display_order');
-      if (data) setBoards(data);
-    };
-    fetchBoards();
-  }, [supabase]);
-
-  useEffect(() => {
+    if (!postId || authLoading) return;
+    let cancelled = false;
     const fetchData = async () => {
-      let query = supabase.from('forum_posts').select('id, title, content, created_at, author_id, status, privacy_type, access_key, visible_to, board_id, is_pinned').eq('id', postId);
-      if (!user?.id) {
-        query = query.eq('status', 'approved');
-      } else {
-        query = query.or(`status.eq.approved,and(author_id.eq.${user.id},status.neq.rejected)`);
-      }
-      const { data: postData, error: postError } = await query.single();
-      if (postError || !postData) { router.push('/forum'); return; }
-
-      const isAuthor = user?.id === postData.author_id;
-      if (!isAuthor && !isAdmin) {
-        if (postData.privacy_type === 'self_only') {
-          setAccessDenied('此帖子仅作者自己可见');
+      try {
+        const res = await fetchForumDetail(String(postId));
+        if (cancelled) return;
+        if (res.status === 404) { router.push('/forum'); return; }
+        if (res.status === 401) { router.push('/auth?relogin=1'); return; }
+        if (!res.ok) throw new Error(`论坛帖子接口返回 ${res.status}`);
+        const payload = await res.json() as {
+          post?: Post;
+          comments?: Comment[];
+          boards?: { id: number; name: string; slug: string }[];
+          accessDenied?: string;
+        };
+        if (cancelled) return;
+        setBoards(payload.boards ?? []);
+        if (payload.accessDenied) {
+          setPost(null); setComments([]); setAccessDenied(payload.accessDenied);
           setLoading(false); return;
         }
-        if (postData.privacy_type === 'restricted' && postData.visible_to) {
-          if (!user?.id || !postData.visible_to.includes(user.id)) {
-            setAccessDenied('你不在该帖子的可见范围内');
-            setLoading(false); return;
-          }
-        }
+        if (!payload.post) { router.push('/forum'); return; }
+        setAccessDenied('');
+        setPost(payload.post);
+        setComments(payload.comments ?? []);
+        setKeyVerified(!(payload.post.privacy_type === 'key_protected' && payload.post.access_key?.trim()));
+        setLoading(false);
+      } catch (err) {
+        if (cancelled) return;
+        console.error('帖子加载失败:', err);
+        router.push('/forum');
       }
-
-      const { data: profileData } = await supabase.from('profiles').select('username').eq('id', postData.author_id).single();
-      const [scoreData, userVoteData, tagsData] = await Promise.all([
-        supabase.from('post_votes').select('vote_value').eq('post_id', postId),
-        user ? supabase.from('post_votes').select('vote_value').eq('post_id', postId).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
-        supabase.from('post_tags').select('tag_id, tags(id, name, is_admin_only)').eq('post_id', postId),
-      ]);
-      const score = scoreData.data?.reduce((acc: number, v: { vote_value: number }) => acc + v.vote_value, 0) || 0;
-      const postTags: Tag[] = (tagsData.data || []).map((r: any) => r.tags).filter(Boolean);
-      setPost({ ...postData, author_username: profileData?.username || '未知用户', score, user_vote: userVoteData.data?.vote_value || null, tags: postTags });
-
-      if (postData.privacy_type === 'key_protected' && postData.access_key && postData.access_key.trim()) {
-        setKeyVerified(false);
-      } else {
-        setKeyVerified(true);
-      }
-
-      fetchComments(user?.id); setLoading(false);
     };
-    const fetchComments = async (userId?: string) => {
-      const { data: commentsData } = await supabase.from('post_comments').select('id, content, created_at, author_id, parent_id').eq('post_id', postId).order('created_at', { ascending: true });
-      if (!commentsData || commentsData.length === 0) { setComments([]); return; }
-      const authorIds = [...new Set(commentsData.map(c => c.author_id))];
-      const { data: profilesData } = await supabase.from('profiles').select('id, username, avatar_url').in('id', authorIds);
-      const usernameMap = new Map<string, string>(); const avMap = new Map<string, string | null>(); profilesData?.forEach((p: { id: string; username: string; avatar_url?: string | null }) => { usernameMap.set(p.id, p.username); avMap.set(p.id, p.avatar_url || null); });
-      const commentIds = commentsData.map(c => c.id);
-      const [votesData, userVotesData] = await Promise.all([
-        supabase.from('comment_votes').select('comment_id, vote_value').in('comment_id', commentIds),
-        userId ? supabase.from('comment_votes').select('comment_id, vote_value').in('comment_id', commentIds).eq('user_id', userId) : Promise.resolve({ data: [] }),
-      ]);
-      const scoreMap = new Map<number, number>(); votesData.data?.forEach((v: { comment_id: number; vote_value: number }) => scoreMap.set(v.comment_id, (scoreMap.get(v.comment_id) || 0) + v.vote_value));
-      const userVoteMap = new Map<number, number>(); userVotesData.data?.forEach((v: { comment_id: number; vote_value: number }) => userVoteMap.set(v.comment_id, v.vote_value));
-      setComments(commentsData.map(c => ({ ...c, author_username: usernameMap.get(c.author_id) || '未知用户', author_avatar_url: avMap.get(c.author_id) || null, score: scoreMap.get(c.id) || 0, user_vote: userVoteMap.get(c.id) || null })));
-    };
-    if (postId) fetchData();
-  }, [postId, supabase, router, user]);
+    setLoading(true); setAccessDenied(''); setPost(null); setComments([]); setKeyVerified(false);
+    fetchData();
+    return () => { cancelled = true; };
+  }, [postId, authLoading, router]);
 
   const verifyKey = () => {
     if (keyInput.trim() === post?.access_key) {
