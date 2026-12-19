@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase';
 
 type BlacklistEntry = {
   id: number;
@@ -14,16 +13,24 @@ type BlacklistEntry = {
 export default function NoticePage() {
   const [blacklist, setBlacklist] = useState<BlacklistEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const supabase = createClient();
 
   useEffect(() => {
-    const fetch = async () => {
-      const { data } = await supabase.from('ip_blacklist').select('*').order('created_at', { ascending: false });
-      setBlacklist(data || []);
-      setLoading(false);
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/notice');
+        if (!res.ok) throw new Error(`IP 黑名单接口返回 ${res.status}`);
+        const data = (await res.json()) as { blacklist?: BlacklistEntry[] };
+        if (!cancelled) setBlacklist(data.blacklist || []);
+      } catch (error) {
+        console.error('IP 黑名单加载失败:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
-    fetch();
-  }, [supabase]);
+    load();
+    return () => { cancelled = true; };
+  }, []);
 
   if (loading) {
     return (

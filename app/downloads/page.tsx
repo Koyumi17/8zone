@@ -44,8 +44,13 @@ function DownloadsContent() {
   const [tagRequestMsg, setTagRequestMsg] = useState('');
 
   useEffect(() => {
-    supabase.from('tags').select('*').order('name').then(({ data }) => setTags(data || []));
-  }, [supabase]);
+    let cancelled = false;
+    fetch('/api/tags')
+      .then((res) => res.json() as Promise<{ tags?: Tag[] }>)
+      .then((data) => { if (!cancelled) setTags(data.tags || []); })
+      .catch((error) => console.error('标签加载失败:', error));
+    return () => { cancelled = true; };
+  }, []);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useToast } from '@/components/ToastProvider';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 type Announcement = {
   id: number; title: string; content: string; author_id: string;
@@ -33,25 +34,26 @@ export default function AnnouncementDetailPage() {
 
   useEffect(() => {
     if (!id) return;
+    let cancelled = false;
     const fetchData = async () => {
-      const { data: a } = await supabase.from('site_announcements').select('*').eq('id', id).single();
-      if (!a) { router.push('/dungeon?pinned=true'); return; }
-      const { data: profileData } = await supabase.from('profiles').select('username').eq('id', a.author_id).single();
-      setAnnouncement({ ...a, author_username: profileData?.username || '未知用户' });
-      fetchComments();
-      setLoading(false);
-    };
-    const fetchComments = async () => {
-      const { data } = await supabase.from('announcement_comments').select('*').eq('announcement_id', id).order('created_at', { ascending: true });
-      if (!data || data.length === 0) { setComments([]); return; }
-      const authorIds = [...new Set(data.map(c => c.author_id))];
-      const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', authorIds);
-      const um = new Map<string, string>();
-      profiles?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username));
-      setComments(data.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户' })));
+      try {
+        const res = await fetch(`/api/announcements/${encodeURIComponent(id)}`);
+        if (!res.ok) { router.push('/dungeon?pinned=true'); return; }
+        const data = (await res.json()) as { announcement?: Announcement; comments?: Comment[] };
+        if (!data.announcement) { router.push('/dungeon?pinned=true'); return; }
+        if (!cancelled) {
+          setAnnouncement(data.announcement);
+          setComments(data.comments || []);
+        }
+      } catch (error) {
+        console.error('公告加载失败:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
     fetchData();
-  }, [id, supabase, router]);
+    return () => { cancelled = true; };
+  }, [id, router]);
 
   const handleComment = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -65,14 +67,15 @@ export default function AnnouncementDetailPage() {
     });
     if (error) { toast(error.message, 'error'); setSubmitting(false); submittingRef.current = false; return; }
     setNewComment('');
-    // Refresh comments
-    const { data } = await supabase.from('announcement_comments').select('*').eq('announcement_id', id).order('created_at', { ascending: true });
-    if (data) {
-      const authorIds = [...new Set(data.map(c => c.author_id))];
-      const { data: profiles } = await supabase.from('profiles').select('id, username').in('id', authorIds);
-      const um = new Map<string, string>();
-      profiles?.forEach((p: { id: string; username: string }) => um.set(p.id, p.username));
-      setComments(data.map(c => ({ ...c, author_username: um.get(c.author_id) || '未知用户' })));
+    // Refresh comments from our server without waiting on the short-lived cache.
+    try {
+      const res = await fetchForViewer(`/api/announcements/${encodeURIComponent(id)}?fresh=1&t=${Date.now()}`);
+      if (res.ok) {
+        const data = (await res.json()) as { comments?: Comment[] };
+        setComments(data.comments || []);
+      }
+    } catch (refreshError) {
+      console.error('评论刷新失败:', refreshError);
     }
     setSubmitting(false); submittingRef.current = false;
   };

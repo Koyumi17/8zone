@@ -26,7 +26,26 @@ export default function UserProfilePage() {
     setReportMsg('举报已提交，管理员将审核处理');
   };
 
-  useEffect(() => { const fp = async () => { const { data, error } = await supabase.from('profiles').select('id, username, role, created_at, avatar_url, bio').eq('id', userId).single(); if (error || !data) { router.push('/'); return; } setProfile(data); setLoading(false); }; if (userId) fp(); }, [userId, supabase, router]);
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    const fp = async () => {
+      try {
+        const res = await fetch(`/api/users/${encodeURIComponent(userId)}`);
+        if (!res.ok) throw new Error(`用户资料接口返回 ${res.status}`);
+        const data = (await res.json()) as { profile?: Profile };
+        if (!data.profile) throw new Error('用户资料为空');
+        if (!cancelled) setProfile(data.profile);
+      } catch (error) {
+        console.error('用户资料加载失败:', error);
+        if (!cancelled) router.push('/');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    fp();
+    return () => { cancelled = true; };
+  }, [userId, router]);
 
   const getRoleStyle = (role: string, username: string) => { const isWebmaster = username === webmasterUsername || userId === webmasterUuid; if (isWebmaster) return { color: 'var(--color-webmaster)', label: '站长' }; if (role === 'admin') return { color: 'var(--color-admin)', label: '管理员' }; return { color: 'var(--color-body)', label: '用户' }; };
 

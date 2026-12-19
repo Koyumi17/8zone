@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useVerifySecurity } from '@/lib/useVerifySecurity';
 import { useAuth } from '@/lib/AuthContext';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 type PostItem = {
   id: number;
@@ -30,7 +31,7 @@ type Tab = 'posts' | 'downloads';
 export default function WorksPage() {
   const router = useRouter();
   const supabase = createClient();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { verifySecurityAction } = useVerifySecurity();
   const [tab, setTab] = useState<Tab>('posts');
   const [posts, setPosts] = useState<PostItem[]>([]);
@@ -39,28 +40,28 @@ export default function WorksPage() {
   const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchData = async () => {
+      if (authLoading) return;
       if (!user) { router.push('/auth'); return; }
-
-      const { data: postsData } = await supabase
-        .from('forum_posts')
-        .select('id, title, content, created_at, privacy_type, author_id')
-        .eq('author_id', user!.id)
-        .neq('status', 'rejected')
-        .order('created_at', { ascending: false });
-      setPosts(postsData || []);
-
-      const { data: downloadsData } = await supabase
-        .from('downloads')
-        .select('id, file_name, file_url, created_at, privacy_type, uploaded_by')
-        .eq('uploaded_by', user!.id)
-        .order('created_at', { ascending: false });
-      setDownloads(downloadsData || []);
-
-      setLoading(false);
+      try {
+        const res = await fetchForViewer('/api/me/works');
+        if (res.status === 401) { router.push('/auth'); return; }
+        if (!res.ok) throw new Error(`我的作品接口返回 ${res.status}`);
+        const data = (await res.json()) as { posts?: PostItem[]; downloads?: DownloadItem[] };
+        if (!cancelled) {
+          setPosts(data.posts || []);
+          setDownloads(data.downloads || []);
+        }
+      } catch (error) {
+        console.error('我的作品加载失败:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
     fetchData();
-  }, [user, supabase, router]);
+    return () => { cancelled = true; };
+  }, [user, authLoading, router]);
 
   useEffect(() => {
     if (!user?.id) return;

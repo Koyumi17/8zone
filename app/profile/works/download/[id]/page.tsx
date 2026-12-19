@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 type DownloadItem = {
   id: number;
@@ -20,19 +21,27 @@ export default function DownloadWorksDetailPage() {
   const [item, setItem] = useState<DownloadItem | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchItem = async () => {
-      const { data, error } = await supabase
-        .from('downloads')
-        .select('*')
-        .eq('id', params.id)
-        .single();
-      if (error || !data) {
-        router.push('/profile/works');
-        return;
+      try {
+        const res = await fetchForViewer(`/api/works/download/${encodeURIComponent(String(params.id))}`);
+        if (!res.ok) {
+          router.push('/profile/works');
+          return;
+        }
+        const data = (await res.json()) as { download?: DownloadItem };
+        if (!data.download) {
+          router.push('/profile/works');
+          return;
+        }
+        if (!cancelled) setItem(data.download);
+      } catch (error) {
+        console.error('作品加载失败:', error);
+        if (!cancelled) router.push('/profile/works');
       }
-      setItem(data);
     };
     fetchItem();
+    return () => { cancelled = true; };
   }, [params.id, supabase, router]);
 
   if (!item) return null;

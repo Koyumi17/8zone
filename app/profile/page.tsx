@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useConfirmModal } from '@/components/ConfirmModal';
 import { useSiteConfig } from '@/lib/useSiteConfig';
 import Cookies from 'js-cookie';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 type Profile = { id: string; username: string; role: string; created_at: string; avatar_url: string | null; bio: string | null; hasSecurityPassword: boolean; };
 
@@ -34,11 +35,37 @@ export default function ProfilePage() {
   const [savingNickname, setSavingNickname] = useState(false);
   const FORBIDDEN_NAMES = ['admin', 'administrator', 'moderator', 'developer', 'root', 'superuser', '管理员', '开发者', '审核员', '站长'];
   const fileInputRef = useRef<HTMLInputElement>(null); const router = useRouter();
-  const supabase = createClient(); const { user, profile: authProfile, refresh } = useAuth();
+  const supabase = createClient(); const { user, profile: authProfile, refresh, loading: authLoading } = useAuth();
   const { webmasterUsername, webmasterUuid } = useSiteConfig();
   const { confirm, prompt } = useConfirmModal();
 
-  useEffect(() => { const fp = async () => { if (!user) { router.push('/auth'); return; } if (authProfile?.role === 'admin') setIsAdmin(true); const [profileRes, keyRes] = await Promise.all([supabase.from('profiles').select('id, username, role, created_at, avatar_url, bio').eq('id', user.id).single(), supabase.from('user_access_keys').select('key_value').eq('used_by', user.id)]); if (profileRes.error || !profileRes.data) { router.push('/'); return; } const { data: { session } } = await supabase.auth.getSession(); let hasSecurityPassword = false; if (session?.access_token) { try { const sRes = await fetch('/api/security/status', { headers: { Authorization: `Bearer ${session.access_token}` } }); const sData = await sRes.json(); hasSecurityPassword = sData.hasPassword; } catch {} } setProfile({ ...profileRes.data, hasSecurityPassword }); setUserKeys((keyRes.data || []).map(k => k.key_value)); setBioInput(profileRes.data.bio || ''); setLoading(false); }; fp(); }, [user, authProfile, supabase, router]);
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) { router.push('/auth'); return; }
+    let cancelled = false;
+    const fp = async () => {
+      if (authProfile?.role === 'admin') setIsAdmin(true);
+      try {
+        const res = await fetchForViewer('/api/me/profile');
+        if (res.status === 401) { router.push('/auth'); return; }
+        if (!res.ok) throw new Error(`个人资料接口返回 ${res.status}`);
+        const data = (await res.json()) as { profile?: Profile; keys?: string[] };
+        if (!data.profile) throw new Error('个人资料为空');
+        if (!cancelled) {
+          setProfile(data.profile);
+          setUserKeys(data.keys || []);
+          setBioInput(data.profile.bio || '');
+        }
+      } catch (error) {
+        console.error('个人资料加载失败:', error);
+        if (!cancelled) router.push('/');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    fp();
+    return () => { cancelled = true; };
+  }, [user, authProfile, authLoading, router]);
 
   const handleAvatarClick = () => fileInputRef.current?.click();
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {

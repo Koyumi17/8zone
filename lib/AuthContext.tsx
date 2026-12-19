@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/supabase';
+import { fetchForViewer } from '@/lib/read-api-client';
 import Cookies from 'js-cookie';
 import type { User } from '@supabase/supabase-js';
 
@@ -68,16 +69,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const mountedRef = useRef(true);
   const recoveringRef = useRef(false); // 防止 SIGNED_OUT → 恢复 → 再次 SIGNED_OUT 的死循环
 
-  const fetchProfile = useCallback(async (userId: string) => {
-    const { data } = await supabase
-      .from('profiles')
-      .select('username, role, avatar_url')
-      .eq('id', userId)
-      .single();
-    if (data && mountedRef.current) {
-      setProfile(data);
+  const fetchProfile = useCallback(async (_userId: string) => {
+    try {
+      const response = await fetchForViewer('/api/me/identity');
+      if (!response.ok) return;
+      const data = (await response.json()) as { profile?: Profile };
+      if (data.profile && mountedRef.current) setProfile(data.profile);
+    } catch (error) {
+      console.error('个人身份加载失败:', error);
     }
-  }, [supabase]);
+  }, []);
 
   const refresh = useCallback(async () => {
     const user = await getUserWithFallback(supabase, 2);

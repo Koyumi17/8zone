@@ -6,14 +6,34 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 type Notification = { id: number; sender_name: string; sender_avatar: string | null; type: string; title: string; content: string; link: string | null; is_read: boolean; created_at: string; };
 
 export default function MessagesPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]); const [loading, setLoading] = useState(true);
-  const router = useRouter(); const supabase = createClient(); const { user } = useAuth();
+  const router = useRouter(); const supabase = createClient(); const { user, loading: authLoading } = useAuth();
 
-  useEffect(() => { const fn = async () => { if (!user) { router.push('/auth'); return; } const { data, error } = await supabase.from('notifications').select('*').eq('recipient_id', user.id).order('created_at', { ascending: false }); if (!error) setNotifications(data || []); setLoading(false); }; fn(); }, [user, supabase, router]);
+  useEffect(() => {
+    let cancelled = false;
+    const fn = async () => {
+      if (authLoading) return;
+      if (!user) { router.push('/auth'); return; }
+      try {
+        const res = await fetchForViewer('/api/messages');
+        if (res.status === 401) { router.push('/auth'); return; }
+        if (!res.ok) throw new Error(`消息接口返回 ${res.status}`);
+        const data = (await res.json()) as { notifications?: Notification[] };
+        if (!cancelled) setNotifications(data.notifications || []);
+      } catch (error) {
+        console.error('消息加载失败:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    fn();
+    return () => { cancelled = true; };
+  }, [user, authLoading, router]);
 
   const markAsRead = async (id: number) => { await supabase.from('notifications').update({ is_read: true }).eq('id', id); setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n)); };
   const markAllAsRead = async () => { const unreadIds = notifications.filter(n => !n.is_read).map(n => n.id); if (!unreadIds.length) return; await supabase.from('notifications').update({ is_read: true }).in('id', unreadIds); setNotifications(prev => prev.map(n => ({ ...n, is_read: true }))); };

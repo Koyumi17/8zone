@@ -85,23 +85,25 @@ export async function GET(request: Request) {
         }
       }
 
-      const [{ data, error }, profilesResult] = await Promise.all([
+      const [{ data, error }, profilesResult, tagsResult] = await Promise.all([
         query,
         reader.supabase.from('profiles').select('id, username, avatar_url'),
+        reader.supabase.from('tags').select('*').order('name'),
       ]);
       if (error) throw error;
+      if (tagsResult.error) throw tagsResult.error;
 
       const uploaderMap = new Map<string, { username: string; avatar_url: string | null }>();
       profilesResult.data?.forEach((p: { id: string; username: string; avatar_url: string | null }) =>
         uploaderMap.set(p.id, { username: p.username, avatar_url: p.avatar_url }),
       );
       const files = normalizeDownloads((data ?? []) as unknown as DownloadRow[], uploaderMap, reader.user.id);
-      return NextResponse.json({ files }, { headers: privateCacheHeaders });
+      return NextResponse.json({ files, tags: tagsResult.data ?? [] }, { headers: privateCacheHeaders });
     }
 
     const files = await cachedRead('downloads:public:v1', 15_000, async () => {
       const supabase = createReadClient();
-      const [{ data, error }, profilesResult] = await Promise.all([
+      const [{ data, error }, profilesResult, tagsResult] = await Promise.all([
         supabase
           .from('downloads')
           .select('*, download_tags(tags(id, name, is_admin_only)), download_votes(vote_value, user_id)')
@@ -109,16 +111,21 @@ export async function GET(request: Request) {
           .eq('status', 'approved')
           .order('created_at', { ascending: false }),
         supabase.from('profiles').select('id, username, avatar_url'),
+        supabase.from('tags').select('*').order('name'),
       ]);
       if (error) throw error;
+      if (tagsResult.error) throw tagsResult.error;
 
       const uploaderMap = new Map<string, { username: string; avatar_url: string | null }>();
       profilesResult.data?.forEach((p: { id: string; username: string; avatar_url: string | null }) =>
         uploaderMap.set(p.id, { username: p.username, avatar_url: p.avatar_url }),
       );
-      return normalizeDownloads((data ?? []) as unknown as DownloadRow[], uploaderMap, null);
+      return {
+        files: normalizeDownloads((data ?? []) as unknown as DownloadRow[], uploaderMap, null),
+        tags: (tagsResult.data ?? []) as Tag[],
+      };
     });
-    return NextResponse.json({ files }, { headers: publicCacheHeaders(20, 120) });
+    return NextResponse.json(files, { headers: publicCacheHeaders(20, 120) });
   } catch (error) {
     console.error('下载列表加载失败:', error);
     return NextResponse.json({ error: '下载数据暂时不可用' }, { status: 500 });

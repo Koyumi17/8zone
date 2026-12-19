@@ -9,6 +9,7 @@ import { sendNotification } from '@/lib/notifications';
 import { useDraft, type DraftData } from '@/lib/useDraft';
 import MentionTextarea from '@/components/MentionTextarea';
 import { resolveMentionIds } from '@/lib/mentions';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 const PRIVACY_OPTIONS = [
   { value: 'public', label: '公开' },
@@ -75,22 +76,31 @@ export default function NewPostPage() {
 
   useEffect(() => {
     if (!user) return;
+    let cancelled = false;
     const fetchData = async () => {
-      const [revRes, usersRes, tagsRes, boardsRes] = await Promise.all([
-        supabase.from('profiles').select('id, username').in('role', ['admin', 'moderator']),
-        supabase.from('profiles').select('id, username').order('username'),
-        supabase.from('tags').select('*').order('name'),
-        supabase.from('forum_boards').select('id, name, slug').order('display_order'),
-      ]);
-      const allRev = revRes.data || [];
-      const isWM = profile?.role === 'admin' && profile?.username === webmasterUsername;
-      setReviewers(isWM ? allRev : allRev.filter(r => r.id !== user.id));
-      setAllUsers(usersRes.data || []);
-      setTags(tagsRes.data || []);
-      setBoards(boardsRes.data || []);
+      try {
+        const res = await fetchForViewer('/api/forum/options');
+        if (!res.ok) throw new Error(`发帖选项接口返回 ${res.status}`);
+        const data = (await res.json()) as {
+          reviewers?: { id: string; username: string }[];
+          users?: { id: string; username: string }[];
+          tags?: Tag[];
+          boards?: { id: number; name: string; slug: string }[];
+        };
+        if (cancelled) return;
+        const allRev = data.reviewers || [];
+        const isWM = profile?.role === 'admin' && profile?.username === webmasterUsername;
+        setReviewers(isWM ? allRev : allRev.filter(r => r.id !== user.id));
+        setAllUsers(data.users || []);
+        setTags(data.tags || []);
+        setBoards(data.boards || []);
+      } catch (error) {
+        console.error('发帖选项加载失败:', error);
+      }
     };
     fetchData();
-  }, [user, supabase, !!profile]);
+    return () => { cancelled = true; };
+  }, [user, !!profile, webmasterUsername]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

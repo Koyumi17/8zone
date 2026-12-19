@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { createClient } from '@/lib/supabase';
 
 type Punishment = {
   id: number;
@@ -45,25 +44,29 @@ function DungeonContent() {
   const [punishments, setPunishments] = useState<Punishment[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
-  const supabase = createClient();
   const searchParams = useSearchParams();
   const pinnedOnly = searchParams.get('pinned') === 'true';
 
   useEffect(() => {
-    const fetch = async () => {
-      let query = supabase.from('dungeon_punishments').select('*');
-      if (pinnedOnly) query = query.eq('is_pinned', true);
-      query = query.order('is_pinned', { ascending: false }).order('created_at', { ascending: false });
-      const [pRes, aRes] = await Promise.all([
-        query,
-        pinnedOnly ? supabase.from('site_announcements').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
-      ]);
-      setPunishments(pRes.data || []);
-      setAnnouncements((aRes.data || []).map(a => ({ ...a, _type: 'announcement' as const })));
-      setLoading(false);
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/dungeon${pinnedOnly ? '?pinned=true' : ''}`);
+        if (!res.ok) throw new Error(`地牢接口返回 ${res.status}`);
+        const data = (await res.json()) as { punishments?: Punishment[]; announcements?: Announcement[] };
+        if (!cancelled) {
+          setPunishments(data.punishments || []);
+          setAnnouncements(data.announcements || []);
+        }
+      } catch (error) {
+        console.error('地牢数据加载失败:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
-    fetch();
-  }, [supabase, pinnedOnly]);
+    load();
+    return () => { cancelled = true; };
+  }, [pinnedOnly]);
 
   if (loading) {
     return (

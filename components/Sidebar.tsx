@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { useSiteConfig } from '@/lib/useSiteConfig';
+import { fetchForViewer } from '@/lib/read-api-client';
 import GlobalSearch from './GlobalSearch';
 
 const ICONS: Record<string, ReactNode> = {
@@ -184,12 +185,14 @@ export default function Sidebar({ mobileOpen, onClose, pinnedView }: { mobileOpe
       return;
     }
     const fetchUnread = async () => {
-      const { count } = await supabase
-        .from('notifications')
-        .select('*', { count: 'exact', head: true })
-        .eq('recipient_id', user.id)
-        .eq('is_read', false);
-      setUnreadCount(count ?? 0);
+      try {
+        const response = await fetchForViewer('/api/messages/unread-count');
+        if (!response.ok) return;
+        const data = (await response.json()) as { count?: number };
+        setUnreadCount(data.count ?? 0);
+      } catch (error) {
+        console.error('未读消息数加载失败:', error);
+      }
     };
     fetchUnread();
     const channel = supabase

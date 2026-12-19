@@ -1,9 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { createClient } from '@/lib/supabase';
 
 type MentionUser = { id: string; username: string };
+
+let usersPromise: Promise<MentionUser[]> | null = null;
+function loadMentionUsers(): Promise<MentionUser[]> {
+  if (!usersPromise) {
+    usersPromise = fetch('/api/users')
+      .then((response) => (response.ok ? response.json() : { users: [] }))
+      .then((data: { users?: MentionUser[] }) => data.users ?? [])
+      .catch(() => {
+        usersPromise = null;
+        return [];
+      });
+  }
+  return usersPromise;
+}
 
 type Props = {
   value: string;
@@ -25,16 +38,17 @@ export default function MentionTextarea({
   excludeIds = [], disabled,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [client] = useState(() => createClient());
   const [allUsers, setAllUsers] = useState<MentionUser[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionStart, setMentionStart] = useState(0);
 
   useEffect(() => {
-    client.from('profiles').select('id, username').order('username').then(({ data }) => {
-      if (data) setAllUsers(data);
+    let cancelled = false;
+    loadMentionUsers().then((users) => {
+      if (!cancelled) setAllUsers(users);
     });
-  }, [client]);
+    return () => { cancelled = true; };
+  }, []);
 
   const closeMention = useCallback(() => {
     setMentionQuery(null);

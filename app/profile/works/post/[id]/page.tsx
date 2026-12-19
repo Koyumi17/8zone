@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
+import { fetchForViewer } from '@/lib/read-api-client';
 
 type PostDetail = {
   id: number;
@@ -35,29 +36,32 @@ export default function PostWorksDetailPage() {
   }, [post, expanded]);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchPost = async () => {
-      const { data: postData, error } = await supabase
-        .from('forum_posts')
-        .select('*')
-        .eq('id', params.id)
-        .single();
-      if (error || !postData) {
-        router.push('/profile/works');
-        return;
-      }
-      setPost(postData);
-
-      const { data: votes } = await supabase
-        .from('post_votes')
-        .select('vote_value')
-        .eq('post_id', params.id);
-
-      if (votes) {
-        setLikes(votes.filter(v => v.vote_value === 1).length);
-        setDislikes(votes.filter(v => v.vote_value === -1).length);
+      try {
+        const res = await fetchForViewer(`/api/works/post/${encodeURIComponent(String(params.id))}`);
+        if (!res.ok) {
+          router.push('/profile/works');
+          return;
+        }
+        const data = (await res.json()) as { post?: PostDetail; votes?: { vote_value: number }[] };
+        if (!data.post) {
+          router.push('/profile/works');
+          return;
+        }
+        if (!cancelled) {
+          setPost(data.post);
+          const votes = data.votes || [];
+          setLikes(votes.filter(v => v.vote_value === 1).length);
+          setDislikes(votes.filter(v => v.vote_value === -1).length);
+        }
+      } catch (error) {
+        console.error('作品加载失败:', error);
+        if (!cancelled) router.push('/profile/works');
       }
     };
     fetchPost();
+    return () => { cancelled = true; };
   }, [params.id, supabase, router]);
 
   if (!post) return null;
