@@ -26,6 +26,26 @@ type Post = {
 
 const PAGE_SIZE = 10;
 
+type ForumListCache = {
+  posts: Post[];
+  hasMore: boolean;
+  boards: { id: number; name: string; slug: string }[];
+};
+
+// 返回论坛时先用上一份列表立即渲染，再在后台刷新。
+const forumListCache = new Map<string, ForumListCache>();
+const FORUM_LIST_CACHE_LIMIT = 20;
+
+function rememberForumList(key: string, value: ForumListCache) {
+  forumListCache.delete(key);
+  forumListCache.set(key, value);
+  while (forumListCache.size > FORUM_LIST_CACHE_LIMIT) {
+    const oldest = forumListCache.keys().next().value;
+    if (oldest === undefined) break;
+    forumListCache.delete(oldest);
+  }
+}
+
 function ForumContent() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,6 +61,7 @@ function ForumContent() {
   const activeBoard = searchParams.get('board') || '';
   const supabase = createClient();
   const { user } = useAuth();
+  const cacheKey = `${user?.id ?? 'guest'}|${activeBoard}|${activeTag ?? ''}`;
 
   const fetchPosts = useCallback(async (currentPage: number) => {
     const params = new URLSearchParams({ page: String(currentPage) });
@@ -56,29 +77,48 @@ function ForumContent() {
         boards: { id: number; name: string; slug: string }[];
       };
       if (payload.boards) setBoards(payload.boards);
-      return { data: payload.posts ?? [], hasMore: Boolean(payload.hasMore) };
+      return { data: payload.posts ?? [], hasMore: Boolean(payload.hasMore), boards: payload.boards ?? [], ok: true };
     } catch (err) {
       console.error('获取帖子失败:', err);
-      return { data: [], hasMore: false };
+      return { data: [], hasMore: false, boards: [], ok: false };
     }
   }, [user?.id, activeTag, activeBoard]);
 
   useEffect(() => {
     let cancelled = false;
+    const cached = forumListCache.get(cacheKey);
+    if (cached) {
+      setPosts(cached.posts);
+      setBoards(cached.boards);
+      setHasMore(cached.hasMore);
+      setPage(0);
+      setLoading(false);
+    }
     const loadInitial = async () => {
-      setLoading(true);
-      const { data, hasMore } = await fetchPosts(0);
+      if (!cached) setLoading(true);
+      const result = await fetchPosts(0);
       if (cancelled) return;
-      setPosts(data);
-      setHasMore(hasMore);
+      // 刷新失败时保留刚恢复的缓存，不把列表清空。
+      if (result.ok) {
+        setPosts(result.data);
+        setHasMore(result.hasMore);
+        rememberForumList(cacheKey, {
+          posts: result.data,
+          hasMore: result.hasMore,
+          boards: result.boards.length > 0 ? result.boards : cached?.boards ?? [],
+        });
+      } else if (!cached) {
+        setPosts(result.data);
+        setHasMore(result.hasMore);
+      }
       setPage(0);
       setLoading(false);
     };
     loadInitial();
     return () => { cancelled = true; };
-  }, [fetchPosts]);
+  }, [fetchPosts, cacheKey]);
 
-  const loadMore = useCallback(async () => { if (loadingMore || !hasMore) return; setLoadingMore(true); const nextPage = page + 1; const { data, hasMore: more } = await fetchPosts(nextPage); setPosts(prev => [...prev, ...data]); setHasMore(more); setPage(nextPage); setLoadingMore(false); }, [loadingMore, hasMore, page, fetchPosts]);
+  const loadMore = useCallback(async () => { if (loadingMore || !hasMore) return; setLoadingMore(true); const nextPage = page + 1; const result = await fetchPosts(nextPage); if (result.ok) { const merged = [...posts, ...result.data]; setPosts(merged); setHasMore(result.hasMore); setPage(nextPage); rememberForumList(cacheKey, { posts: merged, hasMore: result.hasMore, boards: result.boards.length > 0 ? result.boards : boards }); } else { setHasMore(false); } setLoadingMore(false); }, [loadingMore, hasMore, page, posts, boards, cacheKey, fetchPosts]);
 
   useEffect(() => {
     const channel = supabase.channel('forum-posts-delete').on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'forum_posts' }, (payload) => { setPosts((prev) => prev.filter((p) => p.id !== (payload.old as { id: number }).id)); }).subscribe();
