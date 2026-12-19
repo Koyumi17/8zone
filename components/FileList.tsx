@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/AuthContext';
 import FilePreview from '@/components/FilePreview';
 import { sendNotification } from '@/lib/notifications';
 import UserAvatar from '@/components/UserAvatar';
+import { fetchForViewer } from '@/lib/read-api-client';
 import type { FileStatus } from '@/lib/database.types';
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
@@ -78,62 +79,32 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
   const { verifySecurityAction } = useVerifySecurity();
   const router = useRouter();
   const isAdmin = profile?.role === 'admin';
-  const isReviewer = profile?.role === 'admin' || profile?.role === 'moderator';
   const supabase = createClient();
 
   useEffect(() => {
+    let cancelled = false;
     const fetchFiles = async () => {
-      let query = supabase
-        .from('downloads')
-        .select('*, download_tags(tags(id, name, is_admin_only)), download_votes(vote_value, user_id)')
-        .order('created_at', { ascending: false });
-
-      if (filterStatus) {
-        query = query.eq('status', filterStatus);
-      } else {
-        if (user?.id) {
-          query = query.or(`privacy_type.is.null,privacy_type.eq.public,and(uploaded_by.eq.${user.id})`);
-        } else {
-          query = query.or('privacy_type.is.null,privacy_type.eq.public');
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (filterStatus) params.set('status', filterStatus);
+        const qs = params.toString();
+        const res = await fetchForViewer(qs ? `/api/downloads?${qs}` : '/api/downloads');
+        if (!res.ok) throw new Error(`下载接口返回 ${res.status}`);
+        const payload = (await res.json()) as { files: FileRecord[] };
+        if (!cancelled) {
+          const files = payload.files ?? [];
+          setFiles(showTags === false ? files.map((file) => ({ ...file, tags: [] })) : files);
         }
-        if (!isReviewer && user) {
-          query = query.or(`status.eq.approved,and(uploaded_by.eq.${user.id},status.neq.rejected)`);
-        } else if (!isReviewer) {
-          query = query.eq('status', 'approved');
-        }
+      } catch (err) {
+        console.error('获取文件列表失败:', err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      // 文件本身、上传者资料、标签和投票并行请求：
-      // downloads 与 profiles 没有外键关系，所以 uploader 资料单独取一次再按 id 对齐。
-      const [{ data, error }, profilesResult] = await Promise.all([
-        query,
-        showUploader
-          ? supabase.from('profiles').select('id, username, avatar_url')
-          : Promise.resolve({ data: [] }),
-      ]);
-      if (error) { console.error('获取文件列表失败:', error.message); setLoading(false); return; }
-
-      const profileMap = new Map<string, { username: string; avatar_url: string | null }>();
-      profilesResult.data?.forEach((p: any) => profileMap.set(p.id, { username: p.username, avatar_url: p.avatar_url }));
-
-      const filesData = (data || []).map((f: any) => {
-        const { download_tags, download_votes, ...row } = f;
-        const votes: { vote_value: number; user_id: string }[] = download_votes || [];
-        return {
-          ...row,
-          uploader_name: profileMap.get(row.uploaded_by)?.username || '未知用户',
-          uploader_avatar: profileMap.get(row.uploaded_by)?.avatar_url || null,
-          tags: showTags !== false ? (download_tags || []).map((r: any) => r.tags).filter(Boolean) : [],
-          score: votes.reduce((sum, v) => sum + (v.vote_value || 0), 0),
-          user_vote: user?.id ? votes.find((v) => v.user_id === user.id)?.vote_value ?? null : null,
-        };
-      });
-
-      setFiles(filesData);
-      setLoading(false);
     };
     fetchFiles();
-  }, [supabase, filterStatus, showUploader, user?.id]);
+    return () => { cancelled = true; };
+  }, [filterStatus, showTags, user?.id]);
 
   const getToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };
 

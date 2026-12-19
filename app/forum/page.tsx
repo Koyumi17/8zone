@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
+import { fetchForViewer } from '@/lib/read-api-client';
 import { useAuth } from '@/lib/AuthContext';
 import AnimatedList from '@/components/animations/AnimatedList';
 import UserAvatar from '@/components/UserAvatar';
@@ -31,7 +32,6 @@ function ForumContent() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [page, setPage] = useState(0);
-  const [allTags, setAllTags] = useState<{ id: number; name: string; is_admin_only: boolean }[]>([]);
   const [boards, setBoards] = useState<{ id: number; name: string; slug: string }[]>([]);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -41,54 +41,42 @@ function ForumContent() {
   const activeBoard = searchParams.get('board') || '';
   const supabase = createClient();
   const { user } = useAuth();
-  const activeBoardId = boards.find((board) => board.slug === activeBoard)?.id ?? null;
-  const waitingForBoard = Boolean(activeBoard) && boards.length === 0;
-
-  useEffect(() => {
-    const fetchBoards = async () => {
-      const { data } = await supabase
-        .from('forum_boards')
-        .select('id, name, slug')
-        .order('display_order');
-      if (data) setBoards(data);
-    };
-    fetchBoards();
-  }, [supabase]);
 
   const fetchPosts = useCallback(async (currentPage: number) => {
-    if (activeBoard && activeBoardId === null) return { data: [], hasMore: false };
-    const from = currentPage * PAGE_SIZE;
-    const to = from + PAGE_SIZE - 1;
-    let query = supabase
-      .from('forum_posts')
-      .select('id, title, content, created_at, author_id, status, privacy_type, board_id, is_pinned, author:profiles!forum_posts_author_id_fkey(username, avatar_url), post_tags(tags(id, name, is_admin_only))')
-      .order('is_pinned', { ascending: false })
-      .order('created_at', { ascending: false })
-      .range(from, to);
-    if (user?.id) query = query.or(`status.eq.approved,and(author_id.eq.${user.id},status.neq.rejected)`);
-    else query = query.eq('status', 'approved');
-    if (user?.id) query = query.or(`privacy_type.is.null,privacy_type.eq.public,privacy_type.eq.key_protected,and(author_id.eq.${user.id},privacy_type.neq.public)`);
-    else query = query.or('privacy_type.eq.public,privacy_type.eq.key_protected');
-    if (activeBoardId !== null) query = query.eq('board_id', activeBoardId);
-    const { data: postsData, error: postsError } = await query;
-    if (postsError) { console.error('获取帖子失败:', postsError.message); return { data: [], hasMore: false }; }
-    const hasMoreData = postsData.length === PAGE_SIZE;
-    if (!postsData || postsData.length === 0) return { data: [], hasMore: false };
-    let result: Post[] = postsData.map((post: any) => ({
-      ...post,
-      author_username: post.author?.username || '未知用户',
-      author_avatar: post.author?.avatar_url || null,
-      tags: post.post_tags?.map((row: { tags?: { id: number; name: string; is_admin_only: boolean } }) => row.tags).filter(Boolean) || [],
-    }));
-    if (activeTag) result = result.filter(p => p.tags?.some((t: { name: string }) => t.name === activeTag));
-    return { data: result, hasMore: hasMoreData };
-  }, [supabase, user?.id, activeTag, activeBoard, activeBoardId]);
+    const params = new URLSearchParams({ page: String(currentPage) });
+    if (activeBoard) params.set('board', activeBoard);
+    if (activeTag) params.set('tag', activeTag);
+
+    try {
+      const res = await fetchForViewer(`/api/forum?${params.toString()}`);
+      if (!res.ok) throw new Error(`论坛接口返回 ${res.status}`);
+      const payload = (await res.json()) as {
+        posts: Post[];
+        hasMore: boolean;
+        boards: { id: number; name: string; slug: string }[];
+      };
+      if (payload.boards) setBoards(payload.boards);
+      return { data: payload.posts ?? [], hasMore: Boolean(payload.hasMore) };
+    } catch (err) {
+      console.error('获取帖子失败:', err);
+      return { data: [], hasMore: false };
+    }
+  }, [user?.id, activeTag, activeBoard]);
 
   useEffect(() => {
-    if (waitingForBoard) return;
-    const loadInitial = async () => { setLoading(true); const { data, hasMore } = await fetchPosts(0); setPosts(data); setHasMore(hasMore); setPage(0); setLoading(false); };
+    let cancelled = false;
+    const loadInitial = async () => {
+      setLoading(true);
+      const { data, hasMore } = await fetchPosts(0);
+      if (cancelled) return;
+      setPosts(data);
+      setHasMore(hasMore);
+      setPage(0);
+      setLoading(false);
+    };
     loadInitial();
-  }, [fetchPosts, waitingForBoard]);
+    return () => { cancelled = true; };
+  }, [fetchPosts]);
 
   const loadMore = useCallback(async () => { if (loadingMore || !hasMore) return; setLoadingMore(true); const nextPage = page + 1; const { data, hasMore: more } = await fetchPosts(nextPage); setPosts(prev => [...prev, ...data]); setHasMore(more); setPage(nextPage); setLoadingMore(false); }, [loadingMore, hasMore, page, fetchPosts]);
 

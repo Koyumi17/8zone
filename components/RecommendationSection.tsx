@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase';
 
 type FeedItem = {
   type: 'post' | 'download';
@@ -18,31 +17,6 @@ type FeedItem = {
   privacy_type?: string;
   tags?: { id: number; name: string; is_admin_only: boolean }[];
 };
-
-type Tag = { id: number; name: string; is_admin_only: boolean };
-
-type PostRow = {
-  id: number;
-  title: string | null;
-  content: string | null;
-  created_at: string;
-  privacy_type?: string | null;
-  author?: { username?: string | null } | null;
-  post_tags?: { tags?: Tag | null }[] | null;
-  post_votes?: { vote_value: number }[] | null;
-};
-
-type DownloadRow = {
-  id: number;
-  file_name: string | null;
-  file_url: string | null;
-  created_at: string;
-  download_tags?: { tags?: Tag | null }[] | null;
-};
-
-function tagsOf(rows: { tags?: Tag | null }[] | null | undefined): Tag[] {
-  return (rows ?? []).map((row) => row.tags).filter((tag): tag is Tag => Boolean(tag));
-}
 
 function formatDate(iso: string) {
   const d = new Date(iso);
@@ -138,73 +112,27 @@ export default function RecommendationSection() {
   const [recentItems, setRecentItems] = useState<FeedItem[]>([]);
   const [hotItems, setHotItems] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const supabase = createClient();
 
   useEffect(() => {
     let cancelled = false;
 
-    const fetchAll = async () => {
+    const load = async () => {
       try {
-        // 帖子、作者、标签、票数一次从 Supabase 取回，避免 4 轮串行请求。
-        const [postsRes, downloadsRes] = await Promise.all([
-          supabase
-            .from('forum_posts')
-            .select('id, title, content, created_at, privacy_type, author:profiles!forum_posts_author_id_fkey(username), post_tags(tags(id, name, is_admin_only)), post_votes(vote_value)')
-            .eq('status', 'approved')
-            .in('privacy_type', ['public', 'key_protected'])
-            .order('created_at', { ascending: false })
-            .limit(100),
-          supabase
-            .from('downloads')
-            .select('id, file_name, file_url, created_at, download_tags(tags(id, name, is_admin_only))')
-            .order('created_at', { ascending: false })
-            .limit(6),
-        ]);
-        if (postsRes.error) throw postsRes.error;
-        if (downloadsRes.error) throw downloadsRes.error;
+        const res = await fetch('/api/home');
+        if (!res.ok) throw new Error(`首页接口返回 ${res.status}`);
+        const data = (await res.json()) as { recentItems: FeedItem[]; hotItems: FeedItem[] };
         if (cancelled) return;
-
-        const posts = (postsRes.data ?? []) as unknown as PostRow[];
-        const downloads = (downloadsRes.data ?? []) as unknown as DownloadRow[];
-
-        const allPosts: FeedItem[] = posts.map((p) => ({
-          type: 'post' as const,
-          id: p.id,
-          title: p.title ?? undefined,
-          content: p.content ?? undefined,
-          created_at: p.created_at,
-          author_username: p.author?.username ?? '未知用户',
-          privacy_type: p.privacy_type ?? undefined,
-          tags: tagsOf(p.post_tags),
-          score: (p.post_votes ?? []).reduce((sum, vote) => sum + vote.vote_value, 0),
-        }));
-        const recentDownloads: FeedItem[] = downloads.map((d) => ({
-          type: 'download' as const,
-          id: d.id,
-          file_name: d.file_name ?? undefined,
-          file_url: d.file_url ?? undefined,
-          created_at: d.created_at,
-          tags: tagsOf(d.download_tags),
-        }));
-
-        const recentItems = [...allPosts, ...recentDownloads]
-          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-          .slice(0, 6);
-        const hotItems = [...allPosts]
-          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-          .slice(0, 3);
-
-        setRecentItems(recentItems);
-        setHotItems(hotItems);
+        setRecentItems(data.recentItems ?? []);
+        setHotItems(data.hotItems ?? []);
       } catch (err) {
         console.error('推荐模块加载失败:', err);
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
-    fetchAll();
+    load();
     return () => { cancelled = true; };
-  }, [supabase]);
+  }, []);
 
   return (
     <section className="wiki-recommend" aria-label="内容推荐">
