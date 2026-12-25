@@ -40,6 +40,9 @@ const nextConfig: NextConfig = {
               "font-src 'self' https://fonts.gstatic.com",
               "img-src 'self' https://eogtrhxzulronvldofon.supabase.co data: blob:",
               "connect-src 'self' https://eogtrhxzulronvldofon.supabase.co https://*.supabase.co wss://eogtrhxzulronvldofon.supabase.co",
+              // 文件预览：PDF 用 iframe，音视频用 media 元素，文件本体存在 Supabase Storage。
+              "frame-src 'self' https://eogtrhxzulronvldofon.supabase.co blob:",
+              "media-src 'self' https://eogtrhxzulronvldofon.supabase.co blob:",
               "frame-ancestors 'self'",
               "form-action 'self'",
             ].join('; '),
