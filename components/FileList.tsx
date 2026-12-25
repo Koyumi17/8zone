@@ -10,24 +10,10 @@ import { sendNotification } from '@/lib/notifications';
 import UserAvatar from '@/components/UserAvatar';
 import { fetchForViewer } from '@/lib/read-api-client';
 import type { FileStatus } from '@/lib/database.types';
+import type { DownloadFile, DownloadTag } from '@/lib/downloads-data';
 
-type Tag = { id: number; name: string; is_admin_only: boolean };
-
-type FileRecord = {
-  id: number;
-  file_name: string;
-  file_url: string;
-  created_at: string;
-  status?: FileStatus;
-  uploaded_by?: string;
-  uploader_name?: string;
-  uploader_avatar?: string | null;
-  privacy_type?: string | null;
-  tags?: Tag[];
-  download_count?: number;
-  score?: number;
-  user_vote?: number | null;
-};
+type Tag = DownloadTag;
+type FileRecord = DownloadFile;
 
 type Props = {
   /** 仅显示指定状态的文件（管理员审核页用） */
@@ -39,8 +25,12 @@ type Props = {
   /** 按标签名筛选 */
   filterTag?: string;
   /** 审批回调 */
-  onApprove?: (file: FileRecord) => void;
-  onReject?: (file: FileRecord) => void;
+  onApprove?: (file: FileRecord) => void | Promise<void>;
+  onReject?: (file: FileRecord) => void | Promise<void>;
+  /** 由父组件直接提供文件（审核页用），提供时不再自行请求列表 */
+  files?: FileRecord[];
+  /** 仅自取列表时使用：改变该值可原位刷新，不清空现有内容 */
+  refreshKey?: number;
 };
 
 function fileIcon(name: string): string {
@@ -71,9 +61,11 @@ function privacyLabel(type: string | null | undefined) {
 
 const DOWNLOAD_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
 
-export default function FileList({ filterStatus, showUploader, showTags, filterTag, onApprove, onReject }: Props) {
-  const [files, setFiles] = useState<FileRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function FileList({ filterStatus, showUploader, showTags, filterTag, onApprove, onReject, files: providedFiles, refreshKey }: Props) {
+  const [files, setFiles] = useState<FileRecord[]>(providedFiles ?? []);
+  const [loading, setLoading] = useState(providedFiles === undefined);
+  const [actingId, setActingId] = useState<number | null>(null);
+  const [reviewError, setReviewError] = useState('');
   const [previewFile, setPreviewFile] = useState<FileRecord | null>(null);
   const { user, profile } = useAuth();
   const { verifySecurityAction } = useVerifySecurity();
@@ -82,9 +74,15 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
   const supabase = createClient();
 
   useEffect(() => {
+    if (providedFiles === undefined) return;
+    setLoading(false);
+    setFiles(showTags === false ? providedFiles.map((file) => ({ ...file, tags: [] })) : providedFiles);
+  }, [providedFiles, showTags]);
+
+  useEffect(() => {
+    if (providedFiles !== undefined) return;
     let cancelled = false;
     const fetchFiles = async () => {
-      setLoading(true);
       try {
         const params = new URLSearchParams();
         if (filterStatus) params.set('status', filterStatus);
@@ -104,7 +102,20 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
     };
     fetchFiles();
     return () => { cancelled = true; };
-  }, [filterStatus, showTags, user?.id]);
+  }, [filterStatus, showTags, user?.id, providedFiles, refreshKey]);
+
+  const runReview = async (action: ((file: FileRecord) => void | Promise<void>) | undefined, file: FileRecord) => {
+    if (!action || actingId !== null) return;
+    setActingId(file.id);
+    setReviewError('');
+    try {
+      await action(file);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : '操作失败，请重试');
+    } finally {
+      setActingId(null);
+    }
+  };
 
   const getToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };
 
@@ -173,7 +184,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
       const token = await getToken();
       if (token) await sendNotification({
         recipient_id: file.uploaded_by,
-        type: 'file_deleted',
+        type: 'system',
         title: '你的文件已被删除',
         content: `你上传的文件《${file.file_name}》已被管理员删除`,
         link: '/downloads',
@@ -191,6 +202,7 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
 
   return (
     <div className="space-y-3">
+      {reviewError && <p className="text-[20px] text-red-500" role="alert">{reviewError}</p>}
       {displayFiles.map((file) => {
         const badge = file.status && file.status !== 'approved' ? statusBadge(file.status) : null;
         const privLabel = privacyLabel(file.privacy_type);
@@ -233,8 +245,8 @@ export default function FileList({ filterStatus, showUploader, showTags, filterT
             {onApprove && onReject ? (
               <>
                 <button onClick={() => setPreviewFile(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium transition-colors duration-200" style={{ background: 'var(--color-surface)', color: 'var(--color-accent)' }}>预览</button>
-                <button onClick={() => onApprove(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-accent)' }}>通过</button>
-                <button onClick={() => onReject(file)} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200" style={{ background: 'var(--color-error)' }}>拒绝</button>
+                <button onClick={() => runReview(onApprove, file)} disabled={actingId !== null} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-accent)' }}>{actingId === file.id ? '处理中...' : '通过'}</button>
+                <button onClick={() => runReview(onReject, file)} disabled={actingId !== null} className="inline-flex items-center justify-center h-9 px-4 rounded-lg text-[20px] font-medium text-white transition-colors duration-200 disabled:opacity-50" style={{ background: 'var(--color-error)' }}>{actingId === file.id ? '处理中...' : '拒绝'}</button>
               </>
             ) : (
               <>

@@ -1,24 +1,24 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import { fetchForViewer } from '@/lib/read-api-client';
-import { sendNotification } from '@/lib/notifications';
 import FileList from '@/components/FileList';
+import { validateDownloadUpload } from '@/lib/download-upload';
+import { uploadDownloadFile } from '@/lib/download-upload-client';
+import type { DownloadFile } from '@/lib/downloads-data';
 
-type FileRecord = {
-  id: number;
-  file_name: string;
-  file_url: string;
-  created_at: string;
-  uploaded_by?: string;
-  uploader_name?: string;
-  status?: string;
-};
-
+type FileRecord = DownloadFile;
 type Tag = { id: number; name: string; is_admin_only: boolean };
+
+type AdminDownloadsPayload = {
+  pendingCount: number;
+  tags: Tag[];
+  pendingFiles: FileRecord[];
+  allFiles: FileRecord[];
+};
 
 export default function AdminDownloadsPage() {
   const [file, setFile] = useState<File | null>(null); const fileRef = useRef<File | null>(null);
@@ -26,12 +26,15 @@ export default function AdminDownloadsPage() {
   const [dragOver, setDragOver] = useState(false);
   const [privacyType, setPrivacyType] = useState('public');
   const [error, setError] = useState(''); const [success, setSuccess] = useState('');
-  const [pendingCount, setPendingCount] = useState(0);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [pendingFiles, setPendingFiles] = useState<FileRecord[]>([]);
+  const [allFiles, setAllFiles] = useState<FileRecord[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTags, setSelectedTags] = useState<number[]>([]);
   const { user, profile, loading: authLoading } = useAuth(); const isAdmin = profile?.role === 'admin';
   const router = useRouter(); const supabase = createClient();
+  const pendingCount = pendingFiles.length;
 
   useEffect(() => {
     if (authLoading) return;
@@ -39,24 +42,27 @@ export default function AdminDownloadsPage() {
     if (!isAdmin) { router.push('/'); return; }
   }, [user, isAdmin, router, authLoading]);
 
-  const FORBIDDEN_VIDEO = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'm4v', '3gp'];
-  const FORBIDDEN_ARCHIVE = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso', 'cab', 'arj'];
-  const FORBIDDEN_EXECUTABLE = ['exe', 'dll', 'msi', 'bat', 'cmd', 'ps1', 'scr', 'com', 'vbs', 'pif', 'reg', 'app'];
-
-  // 获取待审核数量
-  useEffect(() => {
+  const loadDownloads = useCallback(async (silent = false) => {
     if (authLoading || !isAdmin) return;
-    fetchForViewer('/api/admin/downloads')
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        setPendingCount(data.pendingCount || 0);
-        setTags(data.tags || []);
-      })
-      .catch((error) => console.error('加载下载管理数据失败:', error));
+    if (!silent) setDataLoading(true);
+    try {
+      const res = await fetchForViewer('/api/admin/downloads');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json() as Partial<AdminDownloadsPayload>;
+      setPendingFiles(Array.isArray(data.pendingFiles) ? data.pendingFiles : []);
+      setAllFiles(Array.isArray(data.allFiles) ? data.allFiles : []);
+      setTags(Array.isArray(data.tags) ? data.tags : []);
+      setLoadError('');
+    } catch (loadError) {
+      console.error('加载下载管理数据失败:', loadError);
+      if (!silent) setLoadError('下载管理数据加载失败，请重试');
+    } finally {
+      if (!silent) setDataLoading(false);
+    }
   }, [authLoading, isAdmin]);
+
+  // 待审核、全部文件、标签和上传者由同一个聚合接口一次返回。
+  useEffect(() => { void loadDownloads(); }, [loadDownloads]);
 
   if (!user || !isAdmin) return null;
 
@@ -64,61 +70,62 @@ export default function AdminDownloadsPage() {
     e.preventDefault();
     const selectedFile = fileRef.current || file;
     if (!selectedFile || !selectedFile.name) { setError('请选择一个文件'); return; }
-    const ext = selectedFile.name.split('.').pop()?.toLowerCase() || '';
-    if (FORBIDDEN_VIDEO.includes(ext)) { setError('禁止上传视频文件'); return; }
-    if (FORBIDDEN_ARCHIVE.includes(ext)) { setError('禁止上传压缩包文件（安全风险）'); return; }
-    if (FORBIDDEN_EXECUTABLE.includes(ext)) { setError('禁止上传可执行文件（安全风险）'); return; }
-    const imgExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
-    if (imgExts.includes(ext) && selectedFile.size > 100 * 1024 * 1024) { setError('图片文件不得超过 100MB'); return; }
+    const validationError = validateDownloadUpload(selectedFile.name, selectedFile.size, isAdmin);
+    if (validationError) { setError(validationError); return; }
+
     setUploading(true); setError(''); setSuccess('');
-    const fileExt = selectedFile.name.split('.').pop(); const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-    const filePath = `public/${fileName}`;
-    const { error: uploadError } = await supabase.storage.from('downloads').upload(filePath, selectedFile);
-    if (uploadError) { setError(`上传失败: ${uploadError.message}`); setUploading(false); return; }
-    const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
-    // 管理员上传直接通过
-    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({ file_name: selectedFile.name, file_url: urlData.publicUrl, uploaded_by: user?.id, status: 'approved', privacy_type: privacyType }).select('id').single();
-    if (dbError) { setError(`数据库写入失败: ${dbError.message}`); setUploading(false); return; }
-    // 保存标签
-    if (selectedTags.length > 0 && inserted) {
-      await supabase.from('download_tags').insert(
-        selectedTags.map(tagId => ({ download_id: inserted.id, tag_id: tagId }))
-      );
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token || '';
+    if (!token) { setError('登录状态已失效，请刷新页面重试'); setUploading(false); return; }
+    try {
+      // 管理员上传由服务端按角色直接标记为已通过。
+      await uploadDownloadFile({ supabase, token, file: selectedFile, privacyType, tagIds: selectedTags });
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : '上传失败，请稍后重试');
+      setUploading(false);
+      return;
     }
+
     setSuccess('文件上传成功！'); fileRef.current = null; setFile(null); setSelectedTags([]);
-    const fi = document.getElementById('fileInput') as HTMLInputElement; if (fi) fi.value = ''; setRefreshKey(k => k + 1);
+    const fi = document.getElementById('fileInput') as HTMLInputElement; if (fi) fi.value = '';
     setUploading(false);
+    void loadDownloads(true);
   };
 
   const getToken = async () => { const { data } = await supabase.auth.getSession(); return data.session?.access_token || ''; };
 
-  const handleApprove = async (file: FileRecord) => {
-    const { error } = await supabase.from('downloads').update({ status: 'approved' }).eq('id', file.id);
-    if (error) return;
-    setPendingCount(c => c - 1);
-    if (file.uploaded_by) {
+  const reviewFile = async (target: FileRecord, status: 'approved' | 'rejected') => {
+    const previousPending = pendingFiles;
+    const previousAll = allFiles;
+    // 先更新界面：待审核卡立即消失、全部列表的徽标立即变化，不等服务端往返。
+    setPendingFiles((prev) => prev.filter((item) => item.id !== target.id));
+    setAllFiles((prev) => prev.map((item) => (item.id === target.id ? { ...item, status } : item)));
+
+    try {
       const token = await getToken();
-      await sendNotification({
-        recipient_id: file.uploaded_by, type: 'file_approved',
-        title: '文件审核通过', content: `你上传的文件《${file.file_name}》已通过审核`, link: '/downloads',
-      }, token);
+      if (!token) throw new Error('登录状态已失效，请刷新页面重试');
+      const res = await fetch('/api/admin/downloads/review', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: target.id, status }),
+      });
+      const payload = await res.json().catch(() => null) as { error?: string } | null;
+      if (!res.ok) throw new Error(payload?.error || '审核失败，请稍后重试');
+    } catch (reviewError) {
+      setPendingFiles(previousPending);
+      setAllFiles(previousAll);
+      void loadDownloads(true);
+      throw reviewError;
     }
-    setRefreshKey(k => k + 1);
   };
 
-  const handleReject = async (file: FileRecord) => {
-    if (!window.confirm(`确定拒绝文件《${file.file_name}》吗？`)) return;
-    const { error } = await supabase.from('downloads').update({ status: 'rejected' }).eq('id', file.id);
-    if (error) return;
-    setPendingCount(c => c - 1);
-    if (file.uploaded_by) {
-      const token = await getToken();
-      await sendNotification({
-        recipient_id: file.uploaded_by, type: 'file_rejected',
-        title: '文件未通过审核', content: `你上传的文件《${file.file_name}》未通过审核，请修改后重试`, link: '/downloads',
-      }, token);
-    }
-    setRefreshKey(k => k + 1);
+  const handleApprove = async (target: FileRecord) => {
+    await reviewFile(target, 'approved');
+  };
+
+  const handleReject = async (target: FileRecord) => {
+    if (!window.confirm(`确定拒绝文件《${target.file_name}》吗？`)) return;
+    await reviewFile(target, 'rejected');
   };
 
   return (
@@ -130,7 +137,7 @@ export default function AdminDownloadsPage() {
       <div className="rounded-xl p-6 mb-8" style={{ background: 'var(--color-canvas)', border: '1px solid var(--color-hairline)' }}>
         <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>上传新文件（直接通过）</h2>
         <form onSubmit={handleUpload} className="space-y-4">
-          <input type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="text-[20px] mb-3 block" style={{ color: 'var(--color-body)' }} />
+          <input id="fileInput" type="file" onChange={(e) => { const f = e.target.files?.[0] || null; fileRef.current = f; setFile(f); }} className="text-[20px] mb-3 block" style={{ color: 'var(--color-body)' }} />
           {!file && (
           <div
             className={`border-2 border-dashed rounded-xl p-4 sm:p-6 text-center transition-all duration-200 ${dragOver ? 'opacity-80' : ''}`}
@@ -189,12 +196,26 @@ export default function AdminDownloadsPage() {
           待审核文件
           {pendingCount > 0 && <span className="ml-2 inline-flex items-center justify-center w-7 h-7 rounded-full text-[16px] font-medium text-white" style={{ background: 'var(--color-error)' }}>{pendingCount}</span>}
         </h2>
-        <FileList key={`pending-${refreshKey}`} filterStatus="pending" showUploader showTags onApprove={handleApprove} onReject={handleReject} />
+        {loadError && (
+          <p className="text-[20px] mb-3" style={{ color: 'var(--color-error)' }} role="alert">
+            {loadError}
+            <button type="button" onClick={() => void loadDownloads()} className="ml-2 underline">重试</button>
+          </p>
+        )}
+        {dataLoading ? (
+          <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p>
+        ) : (
+          <FileList files={pendingFiles} showUploader showTags onApprove={handleApprove} onReject={handleReject} />
+        )}
       </div>
 
       {/* 所有文件 */}
       <h2 className="font-[family-name:var(--font-heading)] text-[24px] font-normal mb-4" style={{ color: 'var(--color-ink)' }}>所有文件</h2>
-      <FileList key={`all-${refreshKey}`} showUploader showTags />
+      {dataLoading ? (
+        <p className="text-center py-8" style={{ color: 'var(--color-muted)' }}>加载中...</p>
+      ) : (
+        <FileList files={allFiles} showUploader showTags />
+      )}
     </div>
   );
 }

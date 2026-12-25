@@ -5,18 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
-import { sendNotification } from '@/lib/notifications';
 import FileList from '@/components/FileList';
-
-// 普通用户仅允许上传 FilePreview 支持预览的类型
-const ALLOWED_EXTENSIONS = [
-  'pdf',
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif',
-  'txt', 'md', 'markdown', 'csv', 'json', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'jsx', 'py', 'yaml', 'yml', 'sql',
-  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp',
-  'mp3', 'wav', 'flac', 'aac', 'ogg',
-];
-const IMG_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'];
+import { validateDownloadUpload } from '@/lib/download-upload';
+import { uploadDownloadFile } from '@/lib/download-upload-client';
 
 type Tag = { id: number; name: string; is_admin_only: boolean };
 
@@ -36,6 +27,7 @@ function DownloadsContent() {
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState('');
   const [privacyType, setPrivacyType] = useState('public');
+  const [refreshKey, setRefreshKey] = useState(0);
 
   // 标签
   const [tags, setTags] = useState<Tag[]>([]);
@@ -56,51 +48,28 @@ function DownloadsContent() {
     e.preventDefault();
     const selectedFile = fileRef.current || file; // ref 优先，避免 state 异步丢失
     if (!selectedFile || !selectedFile.name || !user) { setUploadError('请选择一个文件'); return; }
-    const ext = selectedFile.name.split('.').pop()?.toLowerCase() || '';
-    if (!ALLOWED_EXTENSIONS.includes(ext)) { setUploadError('不支持的文件类型，仅允许上传可预览的文档、图片、文本或音频文件'); return; }
-    if (IMG_EXTS.includes(ext) && selectedFile.size > 100 * 1024 * 1024) { setUploadError('图片文件不得超过 100MB'); return; }
+    const validationError = validateDownloadUpload(selectedFile.name, selectedFile.size, isAdmin);
+    if (validationError) { setUploadError(validationError); return; }
 
     setUploading(true); setUploadError(''); setUploadSuccess('');
-    const fileExt = selectedFile.name.split('.').pop();
-    const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-    const filePath = `public/${fileName}`;
-    const { error: uploadErr } = await supabase.storage.from('downloads').upload(filePath, selectedFile);
-    if (uploadErr) { setUploadError(`上传失败: ${uploadErr.message}`); setUploading(false); return; }
-    const { data: urlData } = supabase.storage.from('downloads').getPublicUrl(filePath);
-    const { error: dbError, data: inserted } = await supabase.from('downloads').insert({
-      file_name: selectedFile.name,
-      file_url: urlData.publicUrl,
-      uploaded_by: user.id,
-      status: 'pending',
-      privacy_type: privacyType,
-    }).select('id').single();
-    if (dbError) { setUploadError(`提交失败: ${dbError.message}`); setUploading(false); return; }
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token || '';
+    if (!token) { setUploadError('登录状态已失效，请刷新页面重试'); setUploading(false); return; }
 
-    // 保存标签
-    if (selectedTags.length > 0 && inserted) {
-      await supabase.from('download_tags').insert(
-        selectedTags.map(tagId => ({ download_id: inserted.id, tag_id: tagId }))
-      );
+    try {
+      await uploadDownloadFile({ supabase, token, file: selectedFile, privacyType, tagIds: selectedTags });
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : '上传失败，请稍后重试');
+      setUploading(false);
+      return;
     }
 
-    setUploadSuccess('文件已提交，等待管理员审核');
+    setUploadSuccess(isAdmin ? '文件上传成功！' : '文件已提交，等待管理员审核');
     fileRef.current = null; setFile(null);
     setSelectedTags([]);
     setShowUpload(false);
     setUploading(false);
-
-    // 通知所有管理员有新文件待审核
-    const { data: admins } = await supabase.from('profiles').select('id').in('role', ['admin', 'moderator']);
-    if (admins && admins.length > 0) {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token || '';
-      for (const admin of admins) {
-        await sendNotification({
-          recipient_id: admin.id, type: 'file_pending',
-          title: '有新文件待审核', content: `${profile?.username || user.email} 上传了《${selectedFile.name}》，等待审核`, link: '/admin/downloads',
-        }, token);
-      }
-    }
+    setRefreshKey(k => k + 1);
   };
 
   const toggleTag = (tagId: number) => {
@@ -247,7 +216,7 @@ function DownloadsContent() {
         </p>
       )}
 
-      <FileList showTags showUploader filterTag={activeTag || undefined} />
+      <FileList showTags showUploader filterTag={activeTag || undefined} refreshKey={refreshKey} />
     </div>
   );
 }
